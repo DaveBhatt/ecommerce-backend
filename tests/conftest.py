@@ -14,8 +14,11 @@ from app.main import app
 # FastAPI instance imported above.
 from app import models
 
+@pytest.fixture(scope="session")
+def anyio_backend():
+    return "asyncio"
 
-@pytest.fixture
+@pytest.fixture(scope="session")
 async def test_engine(anyio_backend):
     if not settings.TEST_DATABASE_URL:
         raise RuntimeError("TEST_DATABASE_URL is not configured.")
