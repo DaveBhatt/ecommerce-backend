@@ -1,5 +1,5 @@
 # mypy: ignore-errors
-
+from contextlib import asynccontextmanager
 
 from typing import cast
 from starlette.types import ExceptionHandler
@@ -7,6 +7,7 @@ from starlette.types import ExceptionHandler
 from fastapi import FastAPI
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from app.api.v1.router import api_router
@@ -44,7 +45,16 @@ from app.core.logging import setup_logging
 
 setup_logging()
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        yield
+    finally:
+        await async_engine.dispose()
+
 app = FastAPI(
+    lifespan=lifespan,
     title="E-commerce Backend API",
     description="""
     A production-oriented E-commerce Backend API built with Python and FastAPI.
@@ -191,13 +201,17 @@ async def health():
 
         return {
             "status": "healthy",
-            "database": "connected", 
+            "database": "connected",
         }
+
     except Exception:
-        return {
-            "status": "unhealthy",
-            "database": "disconnected",
-        }
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "unhealthy",
+                "database": "disconnected",
+            },
+        )
     
     
 app.include_router(api_router, prefix="/api/v1",)

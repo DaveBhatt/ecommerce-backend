@@ -1,5 +1,11 @@
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
 import pytest
 from httpx import AsyncClient
+
+import app.main as main_module
+
 
 @pytest.mark.anyio
 async def test_root(client: AsyncClient):
@@ -8,4 +14,74 @@ async def test_root(client: AsyncClient):
     assert response.status_code == 200
     assert response.json() == {
         "message": "Welcome to the E-commerce Backend API!"
+    }
+
+
+@pytest.mark.anyio
+async def test_health_returns_healthy_when_database_is_connected(
+    client: AsyncClient,
+    monkeypatch,
+):
+    execute_mock = AsyncMock()
+
+    connection = SimpleNamespace(
+        execute=execute_mock,
+    )
+
+    class MockConnectionContext:
+        async def __aenter__(self):
+            return connection
+
+        async def __aexit__(self, exc_type, exc_value, traceback):
+            return False
+
+    mock_engine = SimpleNamespace(
+        connect=lambda: MockConnectionContext(),
+    )
+
+    monkeypatch.setattr(
+        main_module,
+        "async_engine",
+        mock_engine,
+    )
+
+    response = await client.get("/health")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "healthy",
+        "database": "connected",
+    }
+
+    execute_mock.assert_awaited_once()
+
+
+@pytest.mark.anyio
+async def test_health_returns_unhealthy_when_database_is_disconnected(
+    client: AsyncClient,
+    monkeypatch,
+):
+    class MockConnectionContext:
+        async def __aenter__(self):
+            raise ConnectionError("Database connection failed.")
+
+        async def __aexit__(self, exc_type, exc_value, traceback):
+            return False
+
+    mock_engine = SimpleNamespace(
+        connect=lambda: MockConnectionContext(),
+    )
+
+    monkeypatch.setattr(
+        main_module,
+        "async_engine",
+        mock_engine,
+    )
+
+    response = await client.get("/health")
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "status": "unhealthy",
+        "database": "disconnected",
     }

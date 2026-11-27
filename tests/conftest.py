@@ -1,3 +1,5 @@
+from asgi_lifespan import LifespanManager
+
 import pytest
 
 from httpx import ASGITransport, AsyncClient
@@ -96,8 +98,14 @@ async def db(test_engine):
             finally:
                 await transaction.rollback()
 
+
+@pytest.fixture(scope="session")
+async def app_lifespan(anyio_backend):
+    async with LifespanManager(app) as manager:
+        yield manager
+
 @pytest.fixture
-async def client(db):
+async def client(db, app_lifespan):
     async def override_get_async_db():
         yield db
 
@@ -105,8 +113,7 @@ async def client(db):
     app.dependency_overrides[get_async_db] = override_get_async_db
 
     try:
-        transport = ASGITransport(app=app)
-
+        transport = ASGITransport(app=app_lifespan.app)
         async with AsyncClient(
             transport=transport,
             base_url="http://test",
