@@ -2,7 +2,7 @@ from uuid import UUID
 from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, or_, func
+from sqlalchemy import select, or_, func, update
 
 from app.models.product import Product
 
@@ -22,6 +22,63 @@ class ProductRepository:
         )
 
         return result.scalar_one_or_none()
+
+    async def decrement_stock(self, db: AsyncSession, product_id: UUID, quantity: int,) -> Product | None:
+        """
+        Atomically decrement product stock if sufficient stock is available.
+
+        Returns the updated Product, or None if the product is inactive,
+        missing, or has insufficient stock.
+
+        The caller is responsible for committing or rolling back
+        the surrounding transaction.
+        """
+
+        statement = (
+            update(Product)
+            .where(
+                Product.id == product_id,
+                Product.is_active.is_(True),
+                Product.stock_quantity >= quantity,
+            )
+            .values(
+                stock_quantity=Product.stock_quantity - quantity
+            )
+            .returning(Product)
+            .execution_options(synchronize_session="fetch")
+        )
+
+        result = await db.execute(statement)
+
+        return result.scalar_one_or_none()
+
+    async def increment_stock(
+        self,
+        db: AsyncSession,
+        product_id: UUID,
+        quantity: int,
+    ) -> bool:
+        """
+        Atomically restore product inventory.
+
+        Returns True if the product was updated, otherwise False.
+
+        The caller is responsible for committing or rolling back.
+        """
+
+        statement = (
+            update(Product)
+            .where(Product.id == product_id)
+            .values(
+                stock_quantity=Product.stock_quantity + quantity
+            )
+            .returning(Product.id)
+            .execution_options(synchronize_session="fetch")
+        )
+
+        result = await db.execute(statement)
+
+        return result.scalar_one_or_none() is not None
 
     async def get_by_slug(self, db: AsyncSession, slug: str,)  -> Product | None:
 

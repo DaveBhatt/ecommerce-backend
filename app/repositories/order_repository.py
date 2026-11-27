@@ -1,10 +1,10 @@
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models.order import Order
+from app.models.order import Order, OrderStatus
 from app.models.order_item import OrderItem
 
 
@@ -61,6 +61,39 @@ class OrderRepository:
         # This query uses selectinload() to eagerly load the order_items and their associated products in a single query.
 
         return result.scalar_one_or_none()
+
+    async def cancel_if_cancellable(
+        self,
+        db: AsyncSession,
+        order_id: UUID,
+        user_id: UUID,
+    ) -> bool:
+        """
+        Atomically transition an order to CANCELLED.
+
+        Returns True if the transition succeeds.
+        Returns False if the order is no longer cancellable.
+
+        The caller is responsible for committing or rolling back.
+        """
+
+        statement = (
+            update(Order)
+            .where(
+                Order.id == order_id,
+                Order.user_id == user_id,
+                Order.status.in_(
+                    [OrderStatus.PENDING, OrderStatus.PAID]
+                ),
+            )
+            .values(status=OrderStatus.CANCELLED)
+            .returning(Order.id)
+            .execution_options(synchronize_session="fetch")
+        )
+
+        result = await db.execute(statement)
+
+        return result.scalar_one_or_none() is not None
 
     async def get_all_by_user_id(self, db: AsyncSession, user_id: UUID, skip: int = 0, limit: int = 10,) -> list[Order]:
 

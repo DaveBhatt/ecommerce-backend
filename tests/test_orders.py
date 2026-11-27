@@ -923,6 +923,7 @@ async def test_create_order_fails_when_created_order_cannot_be_reloaded(
     mock_create_order = AsyncMock(
         side_effect=lambda db, order: setattr(order, "id", uuid4())
     )
+    mock_decrement_stock = AsyncMock(return_value=product)
     mock_reload_order = AsyncMock(return_value=None)
     mock_commit = AsyncMock()
     mock_rollback = AsyncMock()
@@ -946,6 +947,11 @@ async def test_create_order_fails_when_created_order_cannot_be_reloaded(
         order_service.order_repository,
         "get_by_id_for_user",
         mock_reload_order,
+    )
+    monkeypatch.setattr(
+        order_service.product_repository,
+        "decrement_stock",
+        mock_decrement_stock,
     )
     monkeypatch.setattr(db, "add", lambda item: None)
     monkeypatch.setattr(db, "commit", mock_commit)
@@ -983,6 +989,7 @@ async def test_cancel_order_rolls_back_when_commit_fails(
     )
 
     order_item = SimpleNamespace(
+        product_id=product_id,
         product=product,
         quantity=2,
     )
@@ -995,6 +1002,8 @@ async def test_cancel_order_rolls_back_when_commit_fails(
     )
 
     mock_get_order = AsyncMock(return_value=order)
+    mock_cancel_order = AsyncMock(return_value=True)
+    mock_increment_stock = AsyncMock(return_value=True)
     mock_commit = AsyncMock(
         side_effect=RuntimeError("Database commit failed")
     )
@@ -1004,6 +1013,17 @@ async def test_cancel_order_rolls_back_when_commit_fails(
         order_service.order_repository,
         "get_by_id_for_user",
         mock_get_order,
+    )
+    monkeypatch.setattr(
+        order_service.order_repository,
+        "cancel_if_cancellable",
+        mock_cancel_order,
+    )
+
+    monkeypatch.setattr(
+        order_service.product_repository,
+        "increment_stock",
+        mock_increment_stock,
     )
     monkeypatch.setattr(db, "commit", mock_commit)
     monkeypatch.setattr(db, "rollback", mock_rollback)

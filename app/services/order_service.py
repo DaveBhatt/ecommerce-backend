@@ -159,24 +159,24 @@ class OrderService:
 
             # Create OrderItems and deduct inventory
             for cart_item in cart.cart_items:
-
-                product = cart_item.product
-
-                subtotal = (
-                    product.price * cart_item.quantity
+                updated_product = await product_repository.decrement_stock(
+                    db=db,
+                    product_id=cart_item.product_id,
+                    quantity=cart_item.quantity
                 )
+
+                if updated_product is None:
+                    raise InsufficientStockError()
 
                 order_item = OrderItem(
                     order_id=order.id,
-                    product_id=product.id,
+                    product_id=cart_item.product_id,
                     quantity=cart_item.quantity,
-                    unit_price=product.price,
-                    subtotal=subtotal,
+                    unit_price=cart_item.product.price,
+                    subtotal=cart_item.product.price * cart_item.quantity,
                 )
 
                 db.add(order_item) # This is the equivalent of commit() but without committing the transaction so we can rollback if needed.
-
-                product.stock_quantity -= cart_item.quantity
 
             # Clear cart, cart items were explicitly loaded by the repository
             await self.cart_repository.clear_cart(
@@ -408,23 +408,46 @@ class OrderService:
             raise InvalidOrderStatusTransitionError()
 
         try:
+            # Atomically transition the order to CANCELLED.
+            cancellation_succeeded = (
+                await self.order_repository.cancel_if_cancellable(
+                    db=db,
+                    order_id=order_id,
+                    user_id=user_id,
+                )
+            )
 
-            # Restore stock
+            if not cancellation_succeeded:
+                logger.warning(
+                    "Order %s could not be cancelled because its status changed",
+                    order_id,
+                )
+                raise InvalidOrderStatusTransitionError()
+
+            # Restore inventory atomically.
             for order_item in order.order_items:
-                product = order_item.product
-
                 logger.info(
                     "Restoring stock for product %s by %s units due to cancellation of order %s",
-                    product.id,
+                    order_item.product_id,
                     order_item.quantity,
                     order_id,
                 )
-                product.stock_quantity += order_item.quantity
 
-            order.status = OrderStatus.CANCELLED
+                restored = await product_repository.increment_stock(
+                    db=db,
+                    product_id=order_item.product_id,
+                    quantity=order_item.quantity,
+                )
 
+                if not restored:
+                    logger.error(
+                        "Could not restore inventory: product %s was not found",
+                        order_item.product_id,
+                    )
+                    raise ProductNotFoundError()
+
+            # Commit order status and inventory restoration together.
             await db.commit()
-            # db.refresh(order)
 
         except Exception:
             await db.rollback()
