@@ -1,3 +1,4 @@
+import os
 import asyncio
 from logging.config import fileConfig
 
@@ -16,8 +17,12 @@ from app.models import User, Category, Product, Cart, CartItem, Order, OrderItem
 # access to the values within the .ini file in use.
 config = context.config
 
+# Allow Alembic to use a dedicated database URL when provided.
+# Fall back to the application's configured database otherwise.
+database_url = os.getenv("ALEMBIC_DATABASE_URL", settings.DATABASE_URL)
+
 # Configure the database URL using the async PostgreSQL driver.
-async_database_url = get_async_database_url(settings.DATABASE_URL)
+async_database_url = get_async_database_url(database_url)
 
 config.set_main_option(
     "sqlalchemy.url",
