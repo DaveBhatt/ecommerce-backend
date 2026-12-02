@@ -1,37 +1,43 @@
-# mypy: ignore-errors
-
-
+from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
+from jose import JWTError, jwt
 from pwdlib import PasswordHash
 from pwdlib.hashers.bcrypt import BcryptHasher
 
-from jose import JWTError, jwt
 from app.core.config import settings
 
+
 password_hasher = PasswordHash((BcryptHasher(),))
+
 
 def hash_password(password: str) -> str:
     return password_hasher.hash(password)
 
+
 def verify_password(
-        plain_password: str,
-        hashed_password: str,
+    plain_password: str,
+    hashed_password: str,
 ) -> bool:
     return password_hasher.verify(
         plain_password,
         hashed_password,
     )
 
-def create_access_token(data: dict,) -> str:
 
-    to_encode = data.copy()
+def create_access_token(data: Mapping[str, Any]) -> str:
+    if not isinstance(data.get("sub"), str) or not data["sub"].strip():
+        raise ValueError("Token subject must be a non-empty string.")
+
+    to_encode = dict(data)
 
     expire = datetime.now(timezone.utc) + timedelta(
         minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
     )
 
-    to_encode.update({"exp": expire})
+    # Always generate the expiration server-side.
+    to_encode["exp"] = expire
 
     return jwt.encode(
         to_encode,
@@ -39,16 +45,16 @@ def create_access_token(data: dict,) -> str:
         algorithm=settings.ALGORITHM,
     )
 
-def verify_access_token(token: str, ) -> dict:
-    
+
+def verify_access_token(token: str) -> dict[str, Any]:
     try:
         payload = jwt.decode(
-            token, 
+            token,
             settings.SECRET_KEY,
             algorithms=[settings.ALGORITHM],
         )
 
         return payload
-    
-    except JWTError:
-        raise ValueError("Invalid Token")
+
+    except JWTError as exc:
+        raise ValueError("Invalid token.") from exc

@@ -379,3 +379,44 @@ async def test_authenticated_user_can_access_profile(client: AsyncClient):
     assert data["username"] == user_payload["username"]
     assert data["full_name"] == user_payload["full_name"]
     assert data["is_active"] is True
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {},
+        {"sub": "not-a-valid-uuid"},
+    ],
+    ids=[
+        "missing-subject",
+        "invalid-subject",
+    ],
+)
+async def test_get_current_user_rejects_invalid_token_claims(
+    client: AsyncClient,
+    payload: dict,
+):
+    """Reject validly signed JWTs with invalid subject claims."""
+
+    token = jwt.encode(
+        {
+            **payload,
+            "exp": datetime.now(timezone.utc) + timedelta(minutes=5),
+        },
+        settings.SECRET_KEY,
+        algorithm=settings.ALGORITHM,
+    )
+
+    response = await client.get(
+        "/api/v1/users/me",
+        headers={
+            "Authorization": f"Bearer {token}",
+        },
+    )
+
+    assert response.status_code == 401
+
+    data = response.json()
+
+    assert data["status"] == 401
+    assert data["detail"] == "Invalid authentication credentials"
