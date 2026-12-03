@@ -10,8 +10,7 @@ class CategoryRepository:
     async def create(self, db: AsyncSession, category: Category,) -> Category:
 
         db.add(category)
-        await db.commit()
-        await db.refresh(category)
+        await db.flush()
         return category
 
     async def get_by_id(self, db:AsyncSession, category_id: UUID,) -> Category | None:
@@ -48,15 +47,13 @@ class CategoryRepository:
 
     async def update(self, db: AsyncSession, category: Category,) -> Category:
 
-        await db.commit()
-        await db.refresh(category)
+        await db.flush()
         return category
 
     async def delete(self, db: AsyncSession, category: Category,) -> Category:
 
         category.is_active = False
-        await db.commit()
-        await db.refresh(category)
+        await db.flush()
         return category
 
 category_repository = CategoryRepository()

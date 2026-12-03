@@ -58,10 +58,18 @@ class CartService:
             user_id,
         )
 
-        await self.get_or_create_cart(
+        cart = await self.cart_repository.get_by_user_id(
             db=db,
             user_id=user_id,
         )
+
+        if cart is None:
+            cart = await self.get_or_create_cart(
+                db=db,
+                user_id=user_id,
+            )
+
+            await db.commit()
 
         cart = await self.cart_repository.get_cart_with_items(
             db=db,
@@ -100,40 +108,27 @@ class CartService:
     async def add_item(self, db: AsyncSession, user_id: UUID, product_id: UUID, quantity: int,) -> dict:
 
         """
-        POST /cart/items
-                │
-                ▼
-        Get/Create Cart
-                │
-                ▼
-        Find Product
-                │
-                ├── Not found → Error
-                │
-                ▼
-        Is Active?
-                │
-                ├── No → Error
-                │
-                ▼
-        Enough Stock?
-                │
-                ├── No → Error
-                │
-                ▼
-        Already in Cart?
-              ┌─┴─────────────┐
-              │               │
-             Yes             No
-              │               │
-        Increase Qty     Create Item
-              │               │
-              └───────┬───────┘
-                      ▼
-                   Save Changes
-                      ▼
-                 Return Cart
-        """
+        Add Item
+           |
+           v
+        Get/Create Cart (flush only)
+           |
+           v
+        Validate Product
+           |
+           +---- Invalid ----> Exception / transaction rollback
+           |
+           v
+        Check Stock
+           |
+           v
+        Create or Update Cart Item (flush)
+           |
+           v
+        Commit Transaction
+           |
+           v
+        Return Cart"""
 
         logger.info(
             "Adding product %s (quantity %s) to cart for user %s",
@@ -188,7 +183,7 @@ class CartService:
 
         if cart_item:
 
-            new_quantity = cart_item.quantity + quantity if cart_item else quantity
+            new_quantity = cart_item.quantity + quantity
 
             if new_quantity > product.stock_quantity:
                 logger.warning(
@@ -228,6 +223,9 @@ class CartService:
                 product.id,
                 cart.id,
             )
+
+        # Commit both operations at the service level
+        await db.commit()
 
         return await self.get_cart(
             db=db,
@@ -303,24 +301,22 @@ class CartService:
                 cart_item_id,
             )
 
-            return await self.get_cart(
-                db=db,
-                user_id=user_id,
+        else:
+            # Check stock
+            if quantity > cart_item.product.stock_quantity:
+                raise InsufficientStockError()
+
+            cart_item.quantity = quantity
+
+            await self.cart_repository.save(db)
+
+            logger.info(
+                "Updated quantity for cart item %s to %s",
+                cart_item_id,
+                quantity,
             )
 
-        # Check stock
-        if quantity > cart_item.product.stock_quantity:
-            raise InsufficientStockError()
-
-        cart_item.quantity = quantity
-
-        await self.cart_repository.save(db)
-
-        logger.info(
-            "Updated quantity for cart item %s to %s",
-            cart_item_id,
-            quantity,
-        )
+        await db.commit()
 
         return await self.get_cart(
             db=db,
@@ -351,6 +347,8 @@ class CartService:
             db=db,
             cart_item=cart_item,
         )
+
+        await db.commit()
 
         logger.info(
             "Removed cart item %s",

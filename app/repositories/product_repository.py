@@ -11,8 +11,7 @@ class ProductRepository:
     async def create(self, db: AsyncSession, product: Product,) -> Product:
 
         db.add(product)
-        await db.commit()
-        await db.refresh(product)
+        await db.flush()
         return product
 
     async def get_by_id(self, db: AsyncSession, product_id: UUID,) -> Product | None:
@@ -150,17 +149,13 @@ class ProductRepository:
 
     async def update(self, db: AsyncSession, product: Product,) -> Product:
 
-        await db.commit()
-        await db.refresh(product)
-
+        await db.flush()
         return product
 
     async def delete(self, db: AsyncSession, product: Product,) -> Product:
 
         product.is_active = False
-        await db.commit()
-        await db.refresh(product)
-
+        await db.flush()
         return product
 
     async def count(

@@ -12,10 +12,7 @@ class OrderRepository:
 
     async def create(self, db: AsyncSession, order: Order,) -> Order:
         db.add(order)
-        # db.commit()
-        # db.refresh(order)
-        await db.flush() # This is the equivalent of commit() but without committing the transaction so we can rollback if needed.
-
+        await db.flush()
         return order
 
     async def get_by_id(self, db: AsyncSession, order_id: UUID,) -> Order | None:
@@ -36,16 +33,25 @@ class OrderRepository:
 
     async def get_by_id_for_user(self, db: AsyncSession, order_id: UUID, user_id: UUID,) -> Order | None:
 
-        """Finds an order with the given ID for the given user.
+        """
+        Find an order belonging to a specific user.
+
         Order ID matches?
-               ↓
-              YES
-               ↓
+               |
+               v
+            YES
+               |
+               v
         User ID matches?
-               ↓
-              YES
-               ↓
-        Return order"""
+               |
+               v
+            YES
+               |
+               v
+        Return order.
+
+        If either condition fails, return None.
+        """
 
         result = await db.execute(
             select(Order)

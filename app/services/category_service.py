@@ -41,8 +41,14 @@ class CategoryService:
             description=category_data.description,
         )
 
-        return await self.category_repository.create(db, category)
+        try:
+            category = await self.category_repository.create(db, category)
+            await db.commit()
+        except Exception:
+            await db.rollback()
+            raise
 
+        return category
 
     async def get_category(self, db: AsyncSession, category_id: UUID,) -> Category:
 
@@ -99,10 +105,18 @@ class CategoryService:
         for field, value in update_data.items():
             setattr(category, field, value)
 
-        return await self.category_repository.update(
-            db,
-            category,
-        )
+        try:
+            category = await self.category_repository.update(
+                db,
+                category,
+            )
+            await db.commit()
+
+        except Exception:
+            await db.rollback()
+            raise
+
+        return category
 
 
     async def delete_category(self, db: AsyncSession, category_id: UUID,) -> Category:
@@ -112,7 +126,14 @@ class CategoryService:
             category_id,
         )
 
-        return await self.category_repository.delete(db, category,)
+        try:
+            category = await self.category_repository.delete(db, category,)
+            await db.commit()
 
+        except Exception:
+            await db.rollback()
+            raise
+
+        return category
 
 category_service = CategoryService(category_repository)

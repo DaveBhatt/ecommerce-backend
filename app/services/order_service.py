@@ -49,36 +49,39 @@ class OrderService:
     async def create_order(self, db: AsyncSession, user_id: UUID, order_data: CreateOrderRequest,) -> dict:
 
         """
+        Create an order using a single database transaction.
+
         POST /orders
-             │
-             ▼
+             |
+             v
         OrderService.create_order()
-             │
-             ├── Get user's cart
-             │
-             ├── Check cart
-             │
-             ├── Validate products
-             │
-             ├── Validate stock
-             │
-             ├── Calculate total
-             │
-             ├── Create Order
-             │
-             ├── Create OrderItems
-             │
-             ├── Deduct Inventory
-             │
-             ├── Clear cart
-             │
-             ├── Flush pending changes
-             │
-             ├── Reload order and its relationships
-             │
-             ├── Prepare the response
-             │
-             └── Commit transaction"""
+             |
+             +-- Get user's cart
+             |
+             +-- Check cart is not empty
+             |
+             +-- Validate products
+             |
+             +-- Validate available stock
+             |
+             +-- Calculate order total
+             |
+             +-- Create Order
+             |
+             +-- Create OrderItems
+             |
+             +-- Deduct inventory
+             |
+             +-- Clear cart
+             |
+             +-- Flush pending changes
+             |
+             +-- Reload order and relationships
+             |
+             +-- Prepare response
+             |
+             +-- Commit transaction
+        """
 
         logger.info(
             "Creating order for user %s",
@@ -159,7 +162,7 @@ class OrderService:
 
             # Create OrderItems and deduct inventory
             for cart_item in cart.cart_items:
-                updated_product = await product_repository.decrement_stock(
+                updated_product = await self.product_repository.decrement_stock(
                     db=db,
                     product_id=cart_item.product_id,
                     quantity=cart_item.quantity
@@ -334,8 +337,21 @@ class OrderService:
 
         order.status = new_status
 
-        await db.commit()
-        # db.refresh(order)
+        response = self._to_order_response(order)
+
+        try:
+
+            await db.commit()
+
+        except Exception:
+            await db.rollback()
+
+            logger.exception(
+                "Failed to update order %s status",
+                order_id,
+            )
+
+            raise
 
         logger.info(
             "Order %s status updated from %s to %s",
@@ -344,33 +360,42 @@ class OrderService:
             new_status,
         )
 
-        return self._to_order_response(order)
+        return response
 
 
     async def cancel_order(self, db: AsyncSession, order_id: UUID, user_id: UUID,) -> dict:
 
         """
+        Cancel an order and restore inventory atomically.
+
         POST /orders/{id}/cancel
-                  ↓
+                  |
+                  v
         Authenticate user
-                  ↓
+                  |
+                  v
         Find user's order
-                  ↓
-        Check current status
-                  ↓
-        Can it be cancelled?
-                  ↓
-        YES
-                  ↓
-        Mark CANCELLED
-                  ↓
-        For every OrderItem
-                  ↓
-        Restore Product stock
-                  ↓
+                  |
+                  v
+        Check current order status
+                  |
+                  v
+        Is cancellation allowed?
+                  |
+                  +-- NO --> Raise an exception
+                  |
+                  v
+        Mark order as CANCELLED
+                  |
+                  v
+        Restore inventory for each order item
+                  |
+                  v
         Commit transaction
-                  ↓
-        Return order"""
+                  |
+                  v
+        Return updated order
+        """
 
         logger.info(
             "Cancelling order %s for user %s",
@@ -433,7 +458,7 @@ class OrderService:
                     order_id,
                 )
 
-                restored = await product_repository.increment_stock(
+                restored = await self.product_repository.increment_stock(
                     db=db,
                     product_id=order_item.product_id,
                     quantity=order_item.quantity,

@@ -13,8 +13,7 @@ class CartRepository:
     async def create(self, db: AsyncSession, cart: Cart,) -> Cart:
 
         db.add(cart)
-        await db.commit()
-        await db.refresh(cart)
+        await db.flush()
 
         return cart
 
@@ -64,8 +63,7 @@ class CartRepository:
     async def create_cart_item(self, db: AsyncSession, cart_item: CartItem,) -> CartItem:
 
         db.add(cart_item)
-        await db.commit()
-        await db.refresh(cart_item)
+        await db.flush()
 
         return cart_item
 
@@ -85,7 +83,7 @@ class CartRepository:
     async def remove_item(self, db: AsyncSession, cart_item: CartItem,) -> None:
 
         await db.delete(cart_item)
-        await db.commit()
+        await db.flush()
 
     async def clear_cart(self, db: AsyncSession, cart: Cart,) -> None:
 
@@ -93,7 +91,7 @@ class CartRepository:
 
     async def save(self, db: AsyncSession,) -> None:
 
-        await db.commit()
+        await db.flush()
 
 
 cart_repository = CartRepository()

@@ -21,8 +21,6 @@ class ProductService:
 
 
     async def create_product(self, db: AsyncSession, product_data: ProductCreate,) -> Product:
-
-        logger.info("Creating product with SKU=%s", product_data.sku)
         """
         API
          │
@@ -41,6 +39,8 @@ class ProductService:
          ▼
         Database
         """
+
+        logger.info("Creating product with SKU=%s", product_data.sku)
 
         category = await self.category_repository.get_by_id(
             db=db,
@@ -77,13 +77,25 @@ class ProductService:
             category_id=product_data.category_id,
         )
 
+        try:
+            product = await self.product_repository.create(db=db, product=product,)
+            await db.commit()
+
+        except Exception:
+            await db.rollback()
+            logger.exception(
+                "Product creation failed. SKU=%s",
+                product_data.sku,
+            )
+            raise
+
         logger.info(
             "Product created successfully. ID=%s SKU=%s",
             product.id,
             product.sku,
         )
 
-        return await self.product_repository.create(db=db, product=product,)
+        return product
 
 
     async def get_product_by_id(self, db: AsyncSession, product_id: UUID,) -> Product:
@@ -227,10 +239,22 @@ class ProductService:
         for field, value in update_data.items():
             setattr(product, field, value)
 
-        return await self.product_repository.update(
-            db=db,
-            product=product,
-        )
+        try:
+            product = await self.product_repository.update(
+                db=db,
+                product=product,
+            )
+            await db.commit()
+
+        except Exception:
+            await db.rollback()
+            logger.exception(
+                "Product update failed. ID=%s",
+                product_id,
+            )
+            raise
+
+        return product
 
     async def delete_product(self, db: AsyncSession, product_id: UUID,) -> Product:
 
@@ -238,10 +262,23 @@ class ProductService:
             db=db,
             product_id=product_id,
         )
-        return await self.product_repository.delete(
-            db=db,
-            product=product,
-        )
+
+        try:
+            product = await self.product_repository.delete(
+                db=db,
+                product=product,
+            )
+            await db.commit()
+
+        except Exception:
+            await db.rollback()
+            logger.exception(
+                "Product deletion failed. ID=%s",
+                product_id,
+            )
+            raise
+
+        return product
 
 
 product_service = ProductService()
