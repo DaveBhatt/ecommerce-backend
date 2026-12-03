@@ -51,38 +51,25 @@ class CartService:
             cart=cart,
         )
 
-    async def get_cart(self, db: AsyncSession, user_id: UUID,) -> dict:
+    async def get_cart(self, db: AsyncSession, user_id: UUID) -> dict:
 
         logger.info(
             "Fetching cart for user %s",
             user_id,
         )
 
-        cart = await self.cart_repository.get_by_user_id(
-            db=db,
-            user_id=user_id,
-        )
-
-        if cart is None:
-            cart = await self.get_or_create_cart(
-                db=db,
-                user_id=user_id,
-            )
-
-            await db.commit()
-
         cart = await self.cart_repository.get_cart_with_items(
             db=db,
             user_id=user_id,
         )
 
-        if not cart:
+        if cart is None:
             raise CartNotFoundError("Cart not found.")
 
         return {
             "id": cart.id,
             "user_id": cart.user_id,
-            "items": cart.cart_items,   # cart.cart_items becomes items in the response model, which is a list of CartItemResponse objects.
+            "items": cart.cart_items,
             "total_items": self.calculate_total_items(cart),
             "total_price": self.calculate_total_price(cart),
             "created_at": cart.created_at,
@@ -111,18 +98,28 @@ class CartService:
         Add Item
            |
            v
-        Get/Create Cart (flush only)
+        Fetch Product
            |
            v
-        Validate Product
-           |
-           +---- Invalid ----> Exception / transaction rollback
+        Validate Product Exists
            |
            v
-        Check Stock
+        Validate Product Is Active
            |
            v
-        Create or Update Cart Item (flush)
+        Validate Requested Quantity Against Stock
+           |
+           v
+        Get/Create Cart
+           |
+           v
+        Check Existing Cart Item
+           |
+           v
+        Validate Combined Quantity
+           |
+           v
+        Create or Update Cart Item
            |
            v
         Commit Transaction
@@ -135,12 +132,6 @@ class CartService:
             product_id,
             quantity,
             user_id,
-        )
-
-        # Get or create the user's cart
-        cart = await self.get_or_create_cart(
-            db=db,
-            user_id=user_id,
         )
 
         # Fetch the product
@@ -173,6 +164,12 @@ class CartService:
                 product_id,
             )
             raise InsufficientStockError()
+
+        # Get or create the user's cart only after product validation
+        cart = await self.get_or_create_cart(
+            db=db,
+            user_id=user_id,
+        )
 
         # Check whether the product is already in the cart
         cart_item = await self.cart_repository.get_cart_item(
@@ -361,31 +358,26 @@ class CartService:
         )
 
 
-    async def clear_cart(self, db: AsyncSession, user_id: UUID,) -> dict:
+    async def clear_cart(self, db: AsyncSession, user_id: UUID) -> dict:
 
         logger.info(
             "Clearing cart for user %s",
             user_id,
         )
 
-        await self.get_or_create_cart(
-            db=db,
-            user_id=user_id,
-        )
-        # This is a performance optimization. We don't need to fetch the cart from the database if it doesn't exist.
-
-        # Load the cart items explicitly before accessing the relationship.
         cart = await self.cart_repository.get_cart_with_items(
             db=db,
             user_id=user_id,
         )
-        if not cart:
+
+        if cart is None:
             raise CartNotFoundError("Cart not found.")
 
         await self.cart_repository.clear_cart(
             db=db,
             cart=cart,
         )
+
         await db.commit()
 
         logger.info(

@@ -7,27 +7,18 @@ from httpx import AsyncClient
 from app.exceptions.product import InsufficientStockError
 
 @pytest.mark.anyio
-async def test_get_cart_creates_cart_for_new_user(
+async def test_get_cart_returns_404_for_new_user(
     authenticated_client: AsyncClient,
 ):
     response = await authenticated_client.get("/api/v1/cart")
 
-    assert response.status_code == 200
+    assert response.status_code == 404
+    assert response.headers["content-type"].startswith(
+        "application/problem+json"
+    )
 
-    data = response.json()
-
-    # Cart should be created automatically.
-    assert "id" in data
-    assert "user_id" in data
-
-    # A newly created cart should be empty
-    assert data["items"] == []
-    assert data["total_items"] == 0
-    assert data["total_price"] == "0.00"
-
-    # Cart timestamps should be present.
-    assert "created_at" in data
-    assert "updated_at" in data
+    error = response.json()
+    assert error["status"] == 404
 
 @pytest.mark.anyio
 async def test_add_product_to_cart_success(
@@ -124,11 +115,7 @@ async def test_add_product_exceeding_stock_returns_error(
     # Failed addition must not create a cart item.
     cart_response = await authenticated_client.get("/api/v1/cart")
 
-    assert cart_response.status_code == 200
-
-    cart = cart_response.json()
-    assert cart["items"] == []
-    assert cart["total_items"] == 0
+    assert cart_response.status_code == 404
 
 @pytest.mark.anyio
 async def test_add_inactive_product_returns_error(
@@ -160,8 +147,7 @@ async def test_add_inactive_product_returns_error(
     # Verify that no item was added.
     cart_response = await authenticated_client.get("/api/v1/cart")
 
-    assert cart_response.status_code == 200
-    assert cart_response.json()["items"] == []
+    assert cart_response.status_code == 404
 
 @pytest.mark.anyio
 async def test_add_product_with_zero_quantity_returns_validation_error(
@@ -189,8 +175,7 @@ async def test_add_product_with_zero_quantity_returns_validation_error(
     # Cart should remain empty.
     cart_response = await authenticated_client.get("/api/v1/cart")
 
-    assert cart_response.status_code == 200
-    assert cart_response.json()["items"] == []
+    assert cart_response.status_code == 404
 
 @pytest.mark.anyio
 async def test_update_cart_item_quantity_success(
@@ -433,24 +418,35 @@ async def test_users_have_separate_carts(
         "Authorization": f"Bearer {login_response.json()['access_token']}"
     }
 
-    # User B retrieves their cart.
+    # User B does not have a cart yet.
     user_b_response = await client.get(
         "/api/v1/cart",
         headers=user_b_headers,
     )
 
-    assert user_b_response.status_code == 200
+    assert user_b_response.status_code == 404
 
-    user_b_cart = user_b_response.json()
+    # User B adds a product, creating their own cart.
+    user_b_add_response = await client.post(
+        "/api/v1/cart/items",
+        json={
+            "product_id": test_product["id"],
+            "quantity": 1,
+        },
+        headers=user_b_headers,
+    )
 
-    # Both users must have different carts.
+    assert user_b_add_response.status_code == 200
+
+    user_b_cart = user_b_add_response.json()
+
+    # Both users must have separate carts.
     assert user_a_cart["id"] != user_b_cart["id"]
     assert user_a_cart["user_id"] != user_b_cart["user_id"]
 
-    # User B's cart must be empty.
-    assert user_b_cart["items"] == []
-    assert user_b_cart["total_items"] == 0
-    assert user_b_cart["total_price"] == "0.00"
+    # Verify their contents remain independent.
+    assert user_a_cart["items"][0]["quantity"] == 3
+    assert user_b_cart["items"][0]["quantity"] == 1
 
 @pytest.mark.anyio
 async def test_clear_cart_removes_all_items(
@@ -490,6 +486,17 @@ async def test_clear_cart_removes_all_items(
     assert cart_after_clear["items"] == []
     assert cart_after_clear["total_items"] == 0
     assert cart_after_clear["total_price"] == "0.00"
+
+@pytest.mark.anyio
+async def test_clear_nonexistent_cart_returns_404(
+    authenticated_client: AsyncClient,
+):
+    response = await authenticated_client.delete("/api/v1/cart")
+
+    assert response.status_code == 404
+    assert response.headers["content-type"].startswith(
+        "application/problem+json"
+    )
 
 @pytest.mark.anyio
 async def test_update_cart_item_quantity_exceeding_stock_returns_error(
@@ -602,12 +609,7 @@ async def test_add_nonexistent_product_returns_404(
     # Verify that no item was added.
     cart_response = await authenticated_client.get("/api/v1/cart")
 
-    assert cart_response.status_code == 200
-
-    cart = cart_response.json()
-
-    assert cart["items"] == []
-    assert cart["total_items"] == 0
+    assert cart_response.status_code == 404
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(

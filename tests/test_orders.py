@@ -613,18 +613,36 @@ async def test_create_order_without_cart(
 @pytest.mark.anyio
 async def test_create_order_with_empty_cart(
     authenticated_client: AsyncClient,
+    test_product: dict,
 ):
-    # First, retrieve the cart.
-    # This creates an empty cart if one doesn't exist.
-    cart_response = await authenticated_client.get(
-        "/api/v1/cart"
+    # Create a cart by adding a valid product.
+    add_response = await authenticated_client.post(
+        "/api/v1/cart/items",
+        json={
+            "product_id": test_product["id"],
+            "quantity": 1,
+        },
     )
 
-    assert cart_response.status_code == 200
-    assert cart_response.json()["items"] == []
-    assert cart_response.json()["total_items"] == 0
+    assert add_response.status_code == 200
 
-    # Attempt checkout with an empty cart.
+    cart = add_response.json()
+    assert len(cart["items"]) == 1
+
+    # Remove the item, leaving an existing empty cart.
+    cart_item_id = cart["items"][0]["id"]
+
+    remove_response = await authenticated_client.delete(
+        f"/api/v1/cart/items/{cart_item_id}"
+    )
+
+    assert remove_response.status_code == 200
+
+    empty_cart = remove_response.json()
+    assert empty_cart["items"] == []
+    assert empty_cart["total_items"] == 0
+
+    # Attempt checkout with an existing but empty cart.
     response = await authenticated_client.post(
         "/api/v1/orders",
         json={
