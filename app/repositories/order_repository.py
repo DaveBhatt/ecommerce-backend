@@ -127,5 +127,49 @@ class OrderRepository:
 
         return result.scalar_one()
 
+    async def get_all(
+        self,
+        db: AsyncSession,
+        skip: int = 0,
+        limit: int = 10,
+        order_status: OrderStatus | None = None,
+    ) -> list[Order]:
+        """Retrieve orders across all customers with optional status filtering."""
+
+        statement = select(Order)
+
+        if order_status is not None:
+            statement = statement.where(Order.status == order_status)
+
+        statement = (
+            statement
+            .order_by(
+                Order.created_at.desc(),
+                Order.id.desc(),
+            )
+            .offset(skip)
+            .limit(limit)
+        )
+
+        result = await db.execute(statement)
+
+        return list(result.scalars().all())
+
+    async def count_all(
+        self,
+        db: AsyncSession,
+        order_status: OrderStatus | None = None,
+    ) -> int:
+        """Count orders across all customers with optional status filtering"""
+
+        statement = select(func.count(Order.id))
+
+        if order_status is not None:
+            statement = statement.where(Order.status == order_status)
+
+        result = await db.execute(statement)
+
+        return result.scalar_one()
+
 
 order_repository = OrderRepository()

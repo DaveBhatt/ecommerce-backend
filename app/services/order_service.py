@@ -262,6 +262,56 @@ class OrderService:
             "pages": pages,
         }
 
+    async def get_all_orders(
+        self,
+        db: AsyncSession,
+        page: int = 1,
+        size: int = 10,
+        order_status: OrderStatus | None = None,
+    ) -> dict:
+        """
+        Retrieve orders across all customers with pagination
+        and optional status filtering.
+        """
+
+        logger.info(
+            "Fetching all orders: page=%s, size=%s, status=%s",
+            page,
+            size,
+            order_status,
+        )
+
+        skip = (page - 1) * size
+
+        orders = await self.order_repository.get_all(
+            db=db,
+            skip=skip,
+            limit=size,
+            order_status=order_status,
+        )
+
+        total = await self.order_repository.count_all(
+            db=db,
+            order_status=order_status,
+        )
+
+        pages = math.ceil(total / size) if total > 0 else 0
+
+        logger.info(
+            "Retrieved orders: page=%s, size=%s, total=%s",
+            page,
+            size,
+            total,
+        )
+
+        return {
+            "items": orders,
+            "total": total,
+            "page": page,
+            "size": size,
+            "pages": pages,
+        }
+
     async def get_order(self, db: AsyncSession, order_id: UUID, user_id: UUID,) -> dict:
 
         logger.info(

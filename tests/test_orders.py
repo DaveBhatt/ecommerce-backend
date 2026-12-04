@@ -1185,3 +1185,144 @@ async def test_admin_cannot_cancel_order_through_status_endpoint(
     )
 
     assert response.status_code == 422
+
+@pytest.mark.anyio
+async def test_admin_can_list_orders_across_customers(
+    admin_client: AsyncClient,
+    authenticated_client: AsyncClient,
+    test_product: dict,
+):
+    # Create an order belonging to a regular customer.
+    customer_order = await create_test_order(
+        authenticated_client,
+        test_product,
+    )
+
+    # Create another order belonging to the administrator.
+    admin_order = await create_test_order(
+        admin_client,
+        test_product,
+    )
+
+    # Administrator retrieves all orders.
+    response = await admin_client.get(
+        "/api/v1/orders/admin",
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["total"] == 2
+    assert len(data["items"]) == 2
+
+    returned_order_ids = {
+        order["id"]
+        for order in data["items"]
+    }
+
+    assert customer_order["id"] in returned_order_ids
+    assert admin_order["id"] in returned_order_ids
+
+@pytest.mark.anyio
+async def test_customer_cannot_list_all_orders(
+    authenticated_client: AsyncClient,
+):
+    response = await authenticated_client.get(
+        "/api/v1/orders/admin",
+    )
+
+    assert response.status_code == 403
+
+    assert response.headers["content-type"].startswith(
+        "application/problem+json"
+    )
+
+
+@pytest.mark.anyio
+async def test_anonymous_user_cannot_list_all_orders(
+    client: AsyncClient,
+):
+    response = await client.get(
+        "/api/v1/orders/admin",
+    )
+
+    assert response.status_code == 401
+
+@pytest.mark.anyio
+async def test_admin_can_filter_orders_by_status(
+    admin_client: AsyncClient,
+    test_product: dict,
+):
+    # Create two pending orders.
+    paid_order = await create_test_order(
+        admin_client,
+        test_product,
+    )
+
+    pending_order = await create_test_order(
+        admin_client,
+        test_product,
+    )
+
+    # Transition the first order to PAID.
+    update_response = await admin_client.patch(
+        f"/api/v1/orders/{paid_order['id']}/status",
+        json={"status": "PAID"},
+    )
+
+    assert update_response.status_code == 200
+
+    # Retrieve only PAID orders.
+    response = await admin_client.get(
+        "/api/v1/orders/admin",
+        params={
+            "order_status": "PAID",
+        },
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["total"] == 1
+    assert len(data["items"]) == 1
+
+    assert data["items"][0]["id"] == paid_order["id"]
+    assert data["items"][0]["status"] == "PAID"
+
+    assert pending_order["id"] not in {
+        order["id"]
+        for order in data["items"]
+    }
+
+@pytest.mark.anyio
+async def test_admin_order_listing_pagination(
+    admin_client: AsyncClient,
+    test_product: dict,
+):
+    # Create three orders.
+    for _ in range(3):
+        await create_test_order(
+            admin_client,
+            test_product,
+        )
+
+    # Retrieve the first page.
+    response = await admin_client.get(
+        "/api/v1/orders/admin",
+        params={
+            "page": 1,
+            "size": 2,
+        },
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert len(data["items"]) == 2
+    assert data["total"] == 3
+    assert data["page"] == 1
+    assert data["size"] == 2
+    assert data["pages"] == 2

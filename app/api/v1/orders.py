@@ -5,12 +5,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.session import get_async_db
 from app.dependencies.auth import get_current_user
+from app.dependencies.permissions import require_role
 
 from app.models.user import User
+from app.models.order import OrderStatus as ModelOrderStatus
+
 from app.schemas.order import (
     CreateOrderRequest,
     OrderResponse,
     OrderSummaryResponse,
+    OrderStatus as OrderStatusFilter,
     UpdateOrderStatusRequest,
 )
 from app.schemas.pagination import PaginationParams, PaginatedResponse
@@ -18,8 +22,6 @@ from app.schemas.pagination import PaginationParams, PaginatedResponse
 from app.services.order_service import order_service
 from app.api.responses import COMMON_ERROR_RESPONSES, problem_response
 
-from app.dependencies.permissions import require_role
-from app.models.order import OrderStatus as ModelOrderStatus
 
 router = APIRouter(
     prefix="/orders",
@@ -68,6 +70,37 @@ async def get_orders(pagination: PaginationParams = Depends(), current_user: Use
         user_id=current_user.id,
         page=pagination.page,
         size=pagination.size,
+    )
+
+@router.get(
+    "/admin",
+    response_model=PaginatedResponse[OrderSummaryResponse],
+    status_code=status.HTTP_200_OK,
+    summary="List all orders",
+    description=(
+        "Retrieve a paginated list of orders across all customers. "
+        "This endpoint is restricted to administrators. "
+        "Supports pagination and optional filtering by order status."
+    ),
+    responses={
+        403: problem_response("Administrator role required."),
+    },
+)
+async def get_all_orders(
+    pagination: PaginationParams = Depends(),
+    order_status: OrderStatusFilter | None = None,
+    current_user: User = Depends(require_role("ADMIN")),
+    db: AsyncSession = Depends(get_async_db),
+):
+    return await order_service.get_all_orders(
+        db=db,
+        page=pagination.page,
+        size=pagination.size,
+        order_status=(
+            ModelOrderStatus(order_status.value)
+            if order_status is not None
+            else None
+        ),
     )
 
 @router.get(
