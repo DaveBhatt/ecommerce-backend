@@ -3,7 +3,7 @@ from asgi_lifespan import LifespanManager
 import pytest
 
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -69,6 +69,29 @@ async def test_engine(anyio_backend):
         async with engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)
 
+        # Seed the default RBAC roles after table creation has committed.
+        TestingSessionLocal = async_sessionmaker(
+            bind=engine,
+            class_=AsyncSession,
+            expire_on_commit=False,
+        )
+
+        async with TestingSessionLocal() as session:
+            session.add_all(
+                [
+                    models.Role(
+                        name="CUSTOMER",
+                        description="Standard customer account.",
+                    ),
+                    models.Role(
+                        name="ADMIN",
+                        description="Administrator with elevated privileges.",
+                    ),
+                ]
+            )
+
+            await session.commit()
+
         yield engine
 
         # Clean up the dedicated test database.
@@ -105,24 +128,37 @@ async def app_lifespan(anyio_backend):
         yield manager
 
 @pytest.fixture
-async def client(db, app_lifespan):
+async def client_factory(db, app_lifespan):
+    """Create independent HTTP clients sharing the test database."""
+
     async def override_get_async_db():
         yield db
 
     original_overrides = app.dependency_overrides.copy()
     app.dependency_overrides[get_async_db] = override_get_async_db
 
-    try:
-        transport = ASGITransport(app=app_lifespan.app)
-        async with AsyncClient(
+    transport = ASGITransport(app=app_lifespan.app)
+
+    async def create_client(headers=None):
+        return AsyncClient(
             transport=transport,
             base_url="http://test",
-        ) as test_client:
-            yield test_client
+            headers=headers,
+        )
 
+    try:
+        yield create_client
     finally:
         app.dependency_overrides.clear()
         app.dependency_overrides.update(original_overrides)
+
+
+@pytest.fixture
+async def client(client_factory):
+    """Return an unauthenticated HTTP client."""
+
+    async with await client_factory() as test_client:
+        yield test_client
 
 @pytest.fixture
 async def registered_user(client):
@@ -145,6 +181,53 @@ async def registered_user(client):
     return user_payload
 
 @pytest.fixture
+async def admin_user(db, registered_user):
+    """Promote the registered test user to ADMIN for authorization tests."""
+
+    user_result = await db.execute(
+        select(models.User).where(
+            models.User.email == registered_user["email"]
+        )
+    )
+    user = user_result.scalar_one()
+
+    role_result = await db.execute(
+        select(models.Role).where(models.Role.name == "ADMIN")
+    )
+    admin_role = role_result.scalar_one()
+
+    db.add(
+        models.UserRole(
+            user_id=user.id,
+            role_id=admin_role.id,
+            assigned_by_id=None,
+        )
+    )
+
+    await db.flush()
+
+    return user
+
+
+@pytest.fixture
+async def admin_auth_headers(client, registered_user, admin_user):
+    """Authenticate the registered ADMIN user."""
+
+    response = await client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": registered_user["email"],
+            "password": registered_user["password"],
+        },
+    )
+
+    assert response.status_code == 200
+
+    token = response.json()["access_token"]
+
+    return {"Authorization": f"Bearer {token}"}
+
+@pytest.fixture
 async def auth_headers(client, registered_user):
     """Authenticate the registered user and return the JWT headers."""
 
@@ -165,12 +248,23 @@ async def auth_headers(client, registered_user):
     }
 
 @pytest.fixture
-async def authenticated_client(client, auth_headers):
-    """Return an HTTP client with authentication headers set for the registered user."""
+async def admin_client(client_factory, admin_auth_headers):
+    """Return an independent HTTP client authenticated as ADMIN."""
 
-    client.headers.update(auth_headers)
+    async with await client_factory(
+        headers=admin_auth_headers
+    ) as test_client:
+        yield test_client
 
-    return client
+
+@pytest.fixture
+async def authenticated_client(client_factory, auth_headers):
+    """Return an independent HTTP client authenticated as CUSTOMER."""
+
+    async with await client_factory(
+        headers=auth_headers
+    ) as test_client:
+        yield test_client
 
 @pytest.fixture
 def category_payload():
@@ -181,8 +275,8 @@ def category_payload():
 
 
 @pytest.fixture
-async def test_category(client, category_payload):
-    response = await client.post(
+async def test_category(admin_client, category_payload):
+    response = await admin_client.post(
         "/api/v1/categories",
         json=category_payload,
     )
@@ -201,8 +295,8 @@ def product_payload(test_category):
     }
 
 @pytest.fixture
-async def test_product(authenticated_client, product_payload):
-    response = await authenticated_client.post(
+async def test_product(admin_client, product_payload):
+    response = await admin_client.post(
         "/api/v1/products",
         json=product_payload,
     )

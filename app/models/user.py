@@ -9,15 +9,10 @@ from app.models.base import UUIDMixin, TimestampMixin
 if TYPE_CHECKING:
     from app.models.cart import Cart
     from app.models.order import Order
+    from app.models.user_role import UserRole
 
 class User(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "users"
-
-    # id: Mapped[uuid.UUID] = mapped_column(
-    #     UUID(as_uuid=True),
-    #     primary_key=True,
-    #     default=uuid.uuid4,
-    #     )
 
     email: Mapped[str] = mapped_column(
         String(255),
@@ -48,12 +43,6 @@ class User(UUIDMixin, TimestampMixin, Base):
         nullable=False,
     )
 
-    is_superuser: Mapped[bool] = mapped_column(
-        Boolean,
-        default=False,
-        nullable=False,
-    )
-
     cart: Mapped["Cart"] = relationship(
         "Cart",
         back_populates="user",
@@ -64,3 +53,20 @@ class User(UUIDMixin, TimestampMixin, Base):
         "Order",
         back_populates="user",
     )
+
+    user_roles: Mapped[list["UserRole"]] = relationship(
+        "UserRole",
+        back_populates="user",
+        foreign_keys="UserRole.user_id",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+    @property
+    def roles(self) -> list[str]:
+        """Return the names of the user's assigned roles."""
+        return [
+            user_role.role.name
+            for user_role in self.user_roles
+            if user_role.role is not None
+        ]

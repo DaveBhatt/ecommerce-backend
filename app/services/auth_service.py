@@ -1,45 +1,97 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import hash_password, verify_password, create_access_token
+
 from app.models.user import User
+from app.models.role import Role
+from app.models.user_role import UserRole
+
 from app.repositories.user_repository import UserRepository, user_repository
+from app.repositories.role_repository import RoleRepository, role_repository
+from app.repositories.user_role_repository import UserRoleRepository, user_role_repository
+
 from app.schemas import UserCreate
 from app.exceptions.auth import EmailAlreadyExistsError, UsernameAlreadyExistsError, InvalidCredentialsError
 
 class AuthService:
 
-    def __init__(self, user_repository: UserRepository,):
+    def __init__(self,
+                 user_repository: UserRepository,
+                 role_repository: RoleRepository,
+                 user_role_repository: UserRoleRepository,
+    ):
         self.user_repository = user_repository
+        self.role_repository = role_repository
+        self.user_role_repository = user_role_repository
 
-    async def register_user(self, db: AsyncSession, user_data: UserCreate,) -> User:
+    async def register_user(
+        self,
+        db: AsyncSession,
+        user_data: UserCreate,
+    ) -> User:
 
-        existing_email = await self.user_repository.get_by_email(db, user_data.email,)
+        existing_email = await self.user_repository.get_by_email(
+            db,
+            user_data.email,
+        )
 
         if existing_email:
             raise EmailAlreadyExistsError()
 
-        existing_username = await self.user_repository.get_by_username(db, user_data.username,)
+        existing_username = await self.user_repository.get_by_username(
+            db,
+            user_data.username,
+        )
 
         if existing_username:
             raise UsernameAlreadyExistsError()
 
-        hashed_password = hash_password(user_data.password)
-
-        user = User(
-            email=user_data.email,
-            username=user_data.username,
-            hashed_password=hashed_password,
-            full_name=user_data.full_name,
-        )
-
         try:
+            customer_role = await self.role_repository.get_by_name(
+                db,
+                "CUSTOMER",
+            )
+
+            if customer_role is None:
+                raise RuntimeError(
+                    "Required CUSTOMER role is missing from the database."
+                )
+
+            hashed_password = hash_password(user_data.password)
+
+            user = User(
+                email=user_data.email,
+                username=user_data.username,
+                hashed_password=hashed_password,
+                full_name=user_data.full_name,
+            )
+
             user = await self.user_repository.create(db, user)
+
+            user_role = UserRole(
+                user_id=user.id,
+                role_id=customer_role.id,
+                assigned_by_id=None,
+            )
+
+            await self.user_role_repository.create(db, user_role)
+
             await db.commit()
+
+            user_with_roles = await self.user_repository.get_by_id_with_roles(
+                db,
+                user.id,
+            )
+
+            if user_with_roles is None:
+                raise RuntimeError(
+                    "Registered user could not be retrieved with assigned roles."
+                )
+
+            return user_with_roles
 
         except Exception:
             await db.rollback()
             raise
-
-        return user
 
     async def authenticate_user(self, db: AsyncSession, email: str, password: str,) -> str:
 
@@ -68,4 +120,8 @@ class AuthService:
         )
 
 
-auth_service = AuthService(user_repository)
+auth_service = AuthService(
+    user_repository=user_repository,
+    role_repository=role_repository,
+    user_role_repository=user_role_repository,
+)

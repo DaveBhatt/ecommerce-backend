@@ -8,6 +8,8 @@ from app.schemas.category import CategoryCreate, CategoryUpdate, CategoryRespons
 from app.services.category_service import category_service
 from app.api.responses import COMMON_ERROR_RESPONSES, problem_response
 
+from app.dependencies.permissions import require_role
+
 router = APIRouter(
     prefix="/categories",
     tags=["Categories"],
@@ -56,12 +58,16 @@ returning the response
         "Returns the newly created category with its assigned identifier."
     ),
 )
-async def create_category(category_data: CategoryCreate, db: AsyncSession = Depends(get_async_db),):
-    
+async def create_category(
+    category_data: CategoryCreate,
+    db: AsyncSession = Depends(get_async_db),
+    current_user=Depends(require_role("ADMIN")),
+):
+
     return await category_service.create_category(
         db=db,
         category_data=category_data,
-    ) 
+    )
 
 @router.get(
     "",
@@ -73,7 +79,7 @@ async def create_category(category_data: CategoryCreate, db: AsyncSession = Depe
     ),
 )
 async def get_categories(db: AsyncSession = Depends(get_async_db),):
-    
+
     return await category_service.list_categories(db)
 
 @router.get(
@@ -86,7 +92,7 @@ async def get_categories(db: AsyncSession = Depends(get_async_db),):
     ),
 )
 async def get_category(category_id: UUID, db: AsyncSession = Depends(get_async_db),):
-    
+
     return await category_service.get_active_category(
         db=db,
         category_id=category_id,
@@ -102,8 +108,13 @@ async def get_category(category_id: UUID, db: AsyncSession = Depends(get_async_d
         "Returns the updated category."
     ),
 )
-async def update_category(category_id: UUID, category_data: CategoryUpdate, db: AsyncSession = Depends(get_async_db),):
-    
+async def update_category(
+    category_id: UUID,
+    category_data: CategoryUpdate,
+    db: AsyncSession = Depends(get_async_db),
+    current_user=Depends(require_role("ADMIN")),
+):
+
     return await category_service.update_category(
         db=db,
         category_id=category_id,
@@ -119,7 +130,11 @@ async def update_category(category_id: UUID, category_data: CategoryUpdate, db: 
         "Returns HTTP 204 No Content when the deletion succeeds."
     ),
 )
-async def delete_category(category_id: UUID, db: AsyncSession = Depends(get_async_db),):
+async def delete_category(
+    category_id: UUID,
+    db: AsyncSession = Depends(get_async_db),
+    current_user=Depends(require_role("ADMIN")),
+):
 
     await category_service.delete_category(
         db=db,

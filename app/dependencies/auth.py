@@ -33,7 +33,7 @@ async def get_current_user(
             detail="Invalid authentication credentials",
         )
 
-    user = await user_repository.get_by_id(db, user_id)
+    user = await user_repository.get_by_id_with_roles(db, user_id)
 
     if user is None:
         raise HTTPException(

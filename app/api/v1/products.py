@@ -4,7 +4,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.dependencies.auth import get_current_user
+from app.dependencies.permissions import require_role
 from app.database.session import get_async_db
 from app.models.user import User
 from app.schemas.product import ProductCreate, ProductResponse, ProductUpdate
@@ -33,8 +33,12 @@ router = APIRouter(
         "product with its assigned identifier and other product information."
     ),
 )
-async def create_product(product_data: ProductCreate, db: AsyncSession = Depends(get_async_db), current_user: User = Depends(get_current_user),):
-    
+async def create_product(
+    product_data: ProductCreate,
+    db: AsyncSession = Depends(get_async_db),
+    current_user=Depends(require_role("ADMIN")),
+):
+
     return await product_service.create_product(
         db=db,
         product_data=product_data,
@@ -104,7 +108,12 @@ async def get_product_by_id(product_id: UUID, db: AsyncSession = Depends(get_asy
         "Requires an authenticated user and returns the updated product."
     ),
 )
-async def update_product(product_id: UUID, product_data: ProductUpdate, db: AsyncSession = Depends(get_async_db), current_user: User = Depends(get_current_user),):
+async def update_product(
+    product_id: UUID,
+    product_data: ProductUpdate,
+    db: AsyncSession = Depends(get_async_db),
+    current_user=Depends(require_role("ADMIN")),
+):
 
     return await product_service.update_product(
         db=db,
@@ -122,7 +131,11 @@ async def update_product(product_id: UUID, product_data: ProductUpdate, db: Asyn
         "Requires an authenticated user and returns the product information."
     ),
 )
-async def delete_product(product_id: UUID, db: AsyncSession = Depends(get_async_db), current_user: User = Depends(get_current_user),):
+async def delete_product(
+    product_id: UUID,
+    db: AsyncSession = Depends(get_async_db),
+    current_user=Depends(require_role("ADMIN")),
+):
 
     return await product_service.delete_product(
         db=db,

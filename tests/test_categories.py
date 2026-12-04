@@ -6,14 +6,14 @@ from httpx import AsyncClient
 
 @pytest.mark.anyio
 async def test_create_category_success(
-    client: AsyncClient,
+    admin_client: AsyncClient,
 ):
     payload = {
         "name": "Electronics",
         "description": "Electronic devices and accessories.",
     }
 
-    response = await client.post(
+    response = await admin_client.post(
         "/api/v1/categories",
         json=payload,
     )
@@ -31,10 +31,10 @@ async def test_create_category_success(
 
 @pytest.mark.anyio
 async def test_create_category_duplicate_name(
-    client: AsyncClient,
+    admin_client: AsyncClient,
     test_category,
 ):
-    response = await client.post(
+    response = await admin_client.post(
         "/api/v1/categories",
         json={
             "name": test_category["name"],
@@ -82,10 +82,10 @@ async def test_create_category_duplicate_name(
     ],
 )
 async def test_create_category_validation_errors(
-    client: AsyncClient,
+    admin_client: AsyncClient,
     payload: dict,
 ):
-    response = await client.post(
+    response = await admin_client.post(
         "/api/v1/categories",
         json=payload,
     )
@@ -175,10 +175,10 @@ async def test_get_category_by_invalid_uuid(client):
 
     assert error["title"] == "Unprocessable Content"
 
-async def test_update_category_success(client, test_category):
+async def test_update_category_success(client, admin_client, test_category):
     category_id = test_category["id"]
 
-    response = await client.patch(
+    response = await admin_client.patch(
         f"/api/v1/categories/{category_id}",
         json={
             "name": "Updated Electronics",
@@ -207,9 +207,10 @@ async def test_update_category_success(client, test_category):
 
 async def test_update_category_name_with_duplicate(
     client,
+    admin_client,
     test_category,
 ):
-    existing_category = await client.post(
+    existing_category = await admin_client.post(
         "/api/v1/categories",
         json={
             "name": "Books",
@@ -221,7 +222,7 @@ async def test_update_category_name_with_duplicate(
 
     category_id = test_category["id"]
 
-    response = await client.patch(
+    response = await admin_client.patch(
         f"/api/v1/categories/{category_id}",
         json={
             "name": "Books",
@@ -239,10 +240,10 @@ async def test_update_category_name_with_duplicate(
     assert error["detail"] == "Category already exists."
 
 
-async def test_update_category_not_found(client):
+async def test_update_category_not_found(admin_client):
     category_id = str(uuid4())
 
-    response = await client.patch(
+    response = await admin_client.patch(
         f"/api/v1/categories/{category_id}",
         json={
             "name": "Updated Category",
@@ -260,8 +261,8 @@ async def test_update_category_not_found(client):
     assert error["detail"] == "Category not found"
 
 
-async def test_update_category_with_invalid_uuid(client):
-    response = await client.patch(
+async def test_update_category_with_invalid_uuid(admin_client):
+    response = await admin_client.patch(
         "/api/v1/categories/invalid-uuid",
         json={
             "name": "Updated Category",
@@ -277,10 +278,10 @@ async def test_update_category_with_invalid_uuid(client):
 
     assert error["title"] == "Unprocessable Content"
 
-async def test_delete_category_success(client, test_category):
+async def test_delete_category_success(client, admin_client, test_category):
     category_id = test_category["id"]
 
-    response = await client.delete(
+    response = await admin_client.delete(
         f"/api/v1/categories/{category_id}"
     )
 
@@ -300,10 +301,10 @@ async def test_delete_category_success(client, test_category):
     assert category_id not in category_ids
 
 
-async def test_delete_category_not_found(client):
+async def test_delete_category_not_found(admin_client):
     category_id = str(uuid4())
 
-    response = await client.delete(
+    response = await admin_client.delete(
         f"/api/v1/categories/{category_id}"
     )
 
@@ -318,8 +319,8 @@ async def test_delete_category_not_found(client):
     assert error["detail"] == "Category not found"
 
 
-async def test_delete_category_with_invalid_uuid(client):
-    response = await client.delete(
+async def test_delete_category_with_invalid_uuid(admin_client):
+    response = await admin_client.delete(
         "/api/v1/categories/invalid-uuid"
     )
 
@@ -333,25 +334,25 @@ async def test_delete_category_with_invalid_uuid(client):
     assert error["title"] == "Unprocessable Content"
 
 
-async def test_delete_category_is_idempotent(client, test_category):
+async def test_delete_category_is_idempotent(admin_client, test_category):
     category_id = test_category["id"]
 
-    first_response = await client.delete(
+    first_response = await admin_client.delete(
         f"/api/v1/categories/{category_id}"
     )
 
-    second_response = await client.delete(
+    second_response = await admin_client.delete(
         f"/api/v1/categories/{category_id}"
     )
 
     assert first_response.status_code == 204
     assert second_response.status_code == 204
 
-async def test_get_soft_deleted_category(client, test_category):
+async def test_get_soft_deleted_category(client, admin_client, test_category):
     category_id = test_category["id"]
 
     # Soft-delete the category.
-    delete_response = await client.delete(
+    delete_response = await admin_client.delete(
         f"/api/v1/categories/{category_id}"
     )
 
@@ -371,3 +372,87 @@ async def test_get_soft_deleted_category(client, test_category):
 
     assert error["title"] == "Not Found"
     assert error["detail"] == "Category not found"
+
+@pytest.mark.anyio
+async def test_customer_cannot_create_category(
+    authenticated_client: AsyncClient,
+    category_payload: dict,
+):
+    response = await authenticated_client.post(
+        "/api/v1/categories",
+        json=category_payload,
+    )
+
+    assert response.status_code == 403
+    assert response.headers["content-type"].startswith("application/problem+json")
+
+
+@pytest.mark.anyio
+async def test_customer_cannot_update_category(
+    authenticated_client: AsyncClient,
+):
+    response = await authenticated_client.patch(
+        "/api/v1/categories/00000000-0000-0000-0000-000000000001",
+        json={"name": "Unauthorized Update"},
+    )
+
+    assert response.status_code == 403
+    assert response.headers["content-type"].startswith("application/problem+json")
+
+
+@pytest.mark.anyio
+async def test_customer_cannot_delete_category(
+    authenticated_client: AsyncClient,
+):
+    response = await authenticated_client.delete(
+        "/api/v1/categories/00000000-0000-0000-0000-000000000001",
+    )
+
+    assert response.status_code == 403
+    assert response.headers["content-type"].startswith("application/problem+json")
+
+@pytest.mark.anyio
+async def test_anonymous_user_cannot_create_category(
+    client: AsyncClient,
+):
+    response = await client.post(
+        "/api/v1/categories",
+        json={
+            "name": "Unauthorized Category",
+            "description": "Should not be created.",
+        },
+    )
+
+    assert response.status_code == 401
+    assert response.headers["content-type"].startswith(
+        "application/problem+json"
+    )
+
+
+@pytest.mark.anyio
+async def test_anonymous_user_cannot_update_category(
+    client: AsyncClient,
+):
+    response = await client.patch(
+        "/api/v1/categories/00000000-0000-0000-0000-000000000001",
+        json={"name": "Unauthorized Update"},
+    )
+
+    assert response.status_code == 401
+    assert response.headers["content-type"].startswith(
+        "application/problem+json"
+    )
+
+
+@pytest.mark.anyio
+async def test_anonymous_user_cannot_delete_category(
+    client: AsyncClient,
+):
+    response = await client.delete(
+        "/api/v1/categories/00000000-0000-0000-0000-000000000001",
+    )
+
+    assert response.status_code == 401
+    assert response.headers["content-type"].startswith(
+        "application/problem+json"
+    )

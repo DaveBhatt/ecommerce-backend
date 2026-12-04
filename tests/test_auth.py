@@ -35,7 +35,8 @@ async def test_register_user_success(client: AsyncClient):
 
     assert "id" in data
     assert data["is_active"] is True
-    assert data["is_superuser"] is False
+    assert data["roles"] == ["CUSTOMER"]
+    assert "is_superuser" not in data
 
     assert "password" not in data
     assert "hashed_password" not in data
@@ -379,6 +380,9 @@ async def test_authenticated_user_can_access_profile(client: AsyncClient):
     assert data["username"] == user_payload["username"]
     assert data["full_name"] == user_payload["full_name"]
     assert data["is_active"] is True
+    assert "roles" in data
+    assert data["roles"] == ["CUSTOMER"]
+    assert "is_superuser" not in data
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(

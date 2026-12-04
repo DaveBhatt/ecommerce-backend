@@ -41,7 +41,7 @@ class UserResponse(BaseModel):
     username: str
     full_name: str | None
     is_active: bool
-    is_superuser: bool
+    roles: list[str]
 
     model_config = ConfigDict(from_attributes=True) # This allows the model to be created from an ORM object, such as a SQLAlchemy model.
 
