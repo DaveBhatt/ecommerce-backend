@@ -112,6 +112,9 @@ class AuthService:
         ):
             raise InvalidCredentialsError()
 
+        if not user.is_active:
+            raise InvalidCredentialsError()
+
         return create_access_token(
             {
                 "sub": str(user.id),

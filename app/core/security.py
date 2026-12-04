@@ -52,6 +52,9 @@ def verify_access_token(token: str) -> dict[str, Any]:
             token,
             settings.SECRET_KEY,
             algorithms=[settings.ALGORITHM],
+            options={
+                "require_exp": True,
+            },
         )
 
         return payload

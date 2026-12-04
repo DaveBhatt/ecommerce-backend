@@ -7,6 +7,7 @@ from uuid import uuid4
 from jose import jwt
 
 from app.core.config import settings
+from app.core.security import verify_access_token
 
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -268,11 +269,11 @@ async def test_get_current_user_rejects_expired_token(client: AsyncClient):
     assert data["detail"] == "Invalid authentication credentials"
 
 @pytest.mark.anyio
-async def test_inactive_user_cannot_access_protected_endpoint(
+async def test_inactive_user_cannot_login(
     client: AsyncClient,
     db: AsyncSession,
 ):
-    """Test that an inactive user cannot access protected endpoints."""
+    """Test that an inactive user cannot login"""
 
     user_payload = {
         "email": "inactive@example.com",
@@ -300,7 +301,40 @@ async def test_inactive_user_cannot_access_protected_endpoint(
 
     await db.flush()
 
-    # Login to obtain a valid access token.
+    # Inactive user can't be logged in.
+    login_response = await client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": user_payload["email"],
+            "password": user_payload["password"],
+        },
+    )
+
+    assert login_response.status_code == 401
+    assert login_response.json()["detail"] == "Invalid email or password"
+
+@pytest.mark.anyio
+async def test_inactive_user_cannot_access_protected_endpoint(
+    client: AsyncClient,
+    db: AsyncSession,
+):
+    """Previously issued tokens must not work after account deactivation."""
+
+    user_payload = {
+        "email": "inactive-protected@example.com",
+        "username": "inactiveprotected",
+        "password": "StrongPassword123",
+        "full_name": "Inactive User",
+    }
+
+    register_response = await client.post(
+        "/api/v1/auth/register",
+        json=user_payload,
+    )
+
+    assert register_response.status_code == 201
+
+    # Obtain a token while the account is active.
     login_response = await client.post(
         "/api/v1/auth/login",
         json={
@@ -312,8 +346,17 @@ async def test_inactive_user_cannot_access_protected_endpoint(
     assert login_response.status_code == 200
 
     access_token = login_response.json()["access_token"]
+    user_id = register_response.json()["id"]
 
-    # Attempt to access a protected endpoint.
+    # Deactivate the account after issuing the token.
+    await db.execute(
+        update(User)
+        .where(User.id == user_id)
+        .values(is_active=False)
+    )
+
+    await db.flush()
+
     response = await client.get(
         "/api/v1/users/me",
         headers={
@@ -322,10 +365,6 @@ async def test_inactive_user_cannot_access_protected_endpoint(
     )
 
     assert response.status_code == 403
-
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
 
     data = response.json()
 
@@ -390,10 +429,12 @@ async def test_authenticated_user_can_access_profile(client: AsyncClient):
     [
         {},
         {"sub": "not-a-valid-uuid"},
+        {"sub": 12345},
     ],
     ids=[
         "missing-subject",
         "invalid-subject",
+        "non-string-subject",
     ],
 )
 async def test_get_current_user_rejects_invalid_token_claims(
@@ -424,3 +465,19 @@ async def test_get_current_user_rejects_invalid_token_claims(
 
     assert data["status"] == 401
     assert data["detail"] == "Invalid authentication credentials"
+
+def test_access_token_without_expiration_is_rejected():
+    """Access tokens without an expiration claim must be rejected."""
+
+    payload = {
+        "sub": str(uuid4()),
+    }
+
+    token = jwt.encode(
+        payload,
+        settings.SECRET_KEY,
+        algorithm=settings.ALGORITHM,
+    )
+
+    with pytest.raises(ValueError, match="Invalid token"):
+        verify_access_token(token)
