@@ -14,6 +14,14 @@ class OrderStatus(str, Enum):
     DELIVERED = "DELIVERED"
     CANCELLED = "CANCELLED"
 
+class OrderStatusUpdate(str, Enum):
+    PAID = "PAID"
+    SHIPPED = "SHIPPED"
+    DELIVERED = "DELIVERED"
+
+class UpdateOrderStatusRequest(BaseModel):
+    status: OrderStatusUpdate
+
 class OrderItemResponse(BaseModel):
     id: UUID
     product: ProductResponse # This is the product that was ordered.

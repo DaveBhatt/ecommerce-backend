@@ -85,6 +85,7 @@ async def test_create_order_success(
 @pytest.mark.anyio
 async def test_create_order_with_insufficient_stock(
     authenticated_client: AsyncClient,
+    admin_client: AsyncClient,
     test_product: dict,
     db: AsyncSession,
 ):
@@ -99,8 +100,8 @@ async def test_create_order_with_insufficient_stock(
 
     assert cart_response.status_code == 200
 
-    # Reduce available stock to 3 through product API
-    stock_update_response = await authenticated_client.patch(
+    # Reduce available stock to 3 using the ADMIN account.
+    stock_update_response = await admin_client.patch(
         f"/api/v1/products/{test_product['id']}",
         json={
             "stock_quantity": 3,
@@ -1056,3 +1057,131 @@ async def test_cancel_order_rolls_back_when_commit_fails(
     mock_get_order.assert_awaited_once()
     mock_commit.assert_awaited_once()
     mock_rollback.assert_awaited_once()
+
+# Tesing Admin only order endpoints
+async def create_test_order(
+    client: AsyncClient,
+    test_product: dict,
+) -> dict:
+    """Create an order through the API and return its response data."""
+
+    cart_response = await client.post(
+        "/api/v1/cart/items",
+        json={
+            "product_id": test_product["id"],
+            "quantity": 2,
+        },
+    )
+
+    assert cart_response.status_code == 200
+
+    order_response = await client.post(
+        "/api/v1/orders",
+        json={
+            "shipping_address": "123 Test Street, Dehradun, Uttarakhand",
+        },
+    )
+
+    assert order_response.status_code == 201
+
+    return order_response.json()
+
+@pytest.mark.anyio
+async def test_admin_can_update_order_status(
+    admin_client: AsyncClient,
+    test_product: dict,
+):
+    order = await create_test_order(
+        admin_client,
+        test_product,
+    )
+
+    response = await admin_client.patch(
+        f"/api/v1/orders/{order['id']}/status",
+        json={"status": "PAID"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "PAID"
+    assert response.json()["id"] == order["id"]
+
+@pytest.mark.anyio
+async def test_customer_cannot_update_order_status(
+    authenticated_client: AsyncClient,
+    test_product: dict,
+):
+    order = await create_test_order(
+        authenticated_client,
+        test_product,
+    )
+
+    response = await authenticated_client.patch(
+        f"/api/v1/orders/{order['id']}/status",
+        json={"status": "PAID"},
+    )
+
+    assert response.status_code == 403
+
+    assert response.headers["content-type"].startswith(
+        "application/problem+json"
+    )
+
+@pytest.mark.anyio
+async def test_anonymous_user_cannot_update_order_status(
+    client: AsyncClient,
+    authenticated_client: AsyncClient,
+    test_product: dict,
+):
+    order = await create_test_order(
+        authenticated_client,
+        test_product,
+    )
+
+    response = await client.patch(
+        f"/api/v1/orders/{order['id']}/status",
+        json={"status": "PAID"},
+    )
+
+    assert response.status_code == 401
+
+@pytest.mark.anyio
+async def test_admin_cannot_skip_order_status_transition(
+    admin_client: AsyncClient,
+    test_product: dict,
+):
+    order = await create_test_order(
+        admin_client,
+        test_product,
+    )
+
+    response = await admin_client.patch(
+        f"/api/v1/orders/{order['id']}/status",
+        json={"status": "SHIPPED"},
+    )
+
+    assert response.status_code == 400
+
+    assert response.headers["content-type"].startswith(
+        "application/problem+json"
+    )
+
+    assert response.json()["code"] == (
+        "INVALID_ORDER_STATUS_TRANSITION"
+    )
+
+@pytest.mark.anyio
+async def test_admin_cannot_cancel_order_through_status_endpoint(
+    admin_client: AsyncClient,
+    test_product: dict,
+):
+    order = await create_test_order(
+        admin_client,
+        test_product,
+    )
+
+    response = await admin_client.patch(
+        f"/api/v1/orders/{order['id']}/status",
+        json={"status": "CANCELLED"},
+    )
+
+    assert response.status_code == 422

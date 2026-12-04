@@ -120,17 +120,18 @@ async def test_add_product_exceeding_stock_returns_error(
 @pytest.mark.anyio
 async def test_add_inactive_product_returns_error(
     authenticated_client: AsyncClient,
+    admin_client: AsyncClient,
     test_product: dict,
 ):
-    # Deactivate the product.
-    update_response = await authenticated_client.patch(
+    # Deactivate the product using an ADMIN account.
+    update_response = await admin_client.patch(
         f"/api/v1/products/{test_product['id']}",
         json={"is_active": False},
     )
 
     assert update_response.status_code == 200
 
-    # Attempt to add the inactive product.
+    # Attempt to add the inactive product as a CUSTOMER.
     response = await authenticated_client.post(
         "/api/v1/cart/items",
         json={
@@ -140,7 +141,6 @@ async def test_add_inactive_product_returns_error(
     )
 
     assert response.status_code == 400
-
     error = response.json()
     assert error["code"] == "PRODUCT_INACTIVE"
 

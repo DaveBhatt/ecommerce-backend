@@ -5,11 +5,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.session import get_async_db
 from app.dependencies.auth import get_current_user
+
 from app.models.user import User
-from app.schemas.order import CreateOrderRequest, OrderResponse, OrderSummaryResponse
+from app.schemas.order import (
+    CreateOrderRequest,
+    OrderResponse,
+    OrderSummaryResponse,
+    UpdateOrderStatusRequest,
+)
 from app.schemas.pagination import PaginationParams, PaginatedResponse
+
 from app.services.order_service import order_service
 from app.api.responses import COMMON_ERROR_RESPONSES, problem_response
+
+from app.dependencies.permissions import require_role
+from app.models.order import OrderStatus as ModelOrderStatus
 
 router = APIRouter(
     prefix="/orders",
@@ -77,6 +87,29 @@ async def get_order(order_id: UUID, current_user: User = Depends(get_current_use
         db=db,
         order_id=order_id,
         user_id=current_user.id,
+    )
+
+@router.patch(
+    "/{order_id}/status",
+    response_model=OrderResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Update order status",
+    description=(
+        "Update the status of an existing order. "
+        "This operation is restricted to administrators. "
+        "Valid status transitions are enforced by the order service."
+    ),
+)
+async def update_order_status(
+    order_id: UUID,
+    status_data: UpdateOrderStatusRequest,
+    current_user: User = Depends(require_role("ADMIN")),
+    db: AsyncSession = Depends(get_async_db),
+):
+    return await order_service.update_status(
+        db=db,
+        order_id=order_id,
+        new_status=ModelOrderStatus(status_data.status.value),
     )
 
 @router.post(

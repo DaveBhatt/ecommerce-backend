@@ -181,12 +181,26 @@ async def registered_user(client):
     return user_payload
 
 @pytest.fixture
-async def admin_user(db, registered_user):
-    """Promote the registered test user to ADMIN for authorization tests."""
+async def admin_user(db, client):
+    """Register a separate test user and assign the ADMIN role."""
+
+    admin_payload = {
+        "email": "fixtureadmin@example.com",
+        "username": "fixtureadmin",
+        "password": "StrongPassword@123",
+        "full_name": "Fixture Admin",
+    }
+
+    response = await client.post(
+        "/api/v1/auth/register",
+        json=admin_payload,
+    )
+
+    assert response.status_code == 201
 
     user_result = await db.execute(
         select(models.User).where(
-            models.User.email == registered_user["email"]
+            models.User.email == admin_payload["email"]
         )
     )
     user = user_result.scalar_one()
@@ -206,18 +220,18 @@ async def admin_user(db, registered_user):
 
     await db.flush()
 
-    return user
+    return admin_payload
 
 
 @pytest.fixture
-async def admin_auth_headers(client, registered_user, admin_user):
-    """Authenticate the registered ADMIN user."""
+async def admin_auth_headers(client, admin_user):
+    """Authenticate the separate ADMIN test user."""
 
     response = await client.post(
         "/api/v1/auth/login",
         json={
-            "email": registered_user["email"],
-            "password": registered_user["password"],
+            "email": admin_user["email"],
+            "password": admin_user["password"],
         },
     )
 
@@ -226,6 +240,7 @@ async def admin_auth_headers(client, registered_user, admin_user):
     token = response.json()["access_token"]
 
     return {"Authorization": f"Bearer {token}"}
+
 
 @pytest.fixture
 async def auth_headers(client, registered_user):
