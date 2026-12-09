@@ -10,8 +10,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
+from app.middleware.security_headers import SecurityHeadersMiddleware
 from app.api.v1.router import api_router
 from app.database.database import async_engine
+
 from app.exceptions.product import (
     ProductNotFoundError,
     ProductInactiveError,
@@ -143,11 +145,15 @@ app = FastAPI(
     ],
 )
 
+# Register application-wide middleware.
+app.add_middleware(SecurityHeadersMiddleware)
+
 app.add_exception_handler(
     InvalidOrderStatusTransitionError,
     invalid_order_status_transition_handler,
 )
 
+# Exception handlers for specific errors
 app.add_exception_handler(
     OrderNotFoundError,
     order_not_found_handler,

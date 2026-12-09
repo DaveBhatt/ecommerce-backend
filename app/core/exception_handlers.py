@@ -1,10 +1,9 @@
 from http import HTTPStatus
 
-from fastapi import Request #, HTTPException, status
+from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import JSONResponse
-# from fastapi.encoders import jsonable_encoder
 
 from app.exceptions.product import ProductNotFoundError, ProductInactiveError, InsufficientStockError
 from app.exceptions.cart import CartNotFoundError, CartItemNotFoundError
@@ -12,6 +11,7 @@ from app.exceptions.order import OrderNotFoundError, EmptyCartError, InvalidOrde
 from app.exceptions.rate_limit import RateLimitExceededError
 
 from app.core.logging import logger
+from app.core.security import get_security_headers
 
 def create_problem_response(
         request: Request,
@@ -43,13 +43,14 @@ def create_problem_response(
     if errors is not None:
         problem["errors"] = errors
 
+    headers = get_security_headers(request.url.scheme)
+
     return JSONResponse(
         status_code=status_code,
         content=problem,
-
         media_type="application/problem+json",
+        headers=headers,
     )
-
 
 async def http_exception_handler(request: Request, exc: StarletteHTTPException,) -> JSONResponse:
 

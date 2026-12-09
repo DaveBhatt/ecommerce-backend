@@ -61,3 +61,25 @@ def verify_access_token(token: str) -> dict[str, Any]:
 
     except JWTError as exc:
         raise ValueError("Invalid token.") from exc
+
+
+def get_security_headers(scheme: str) -> dict[str, str]:
+    """
+    Return standard HTTP security headers.
+
+    HSTS is included only for HTTPS requests.
+    """
+
+    headers = {
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Permissions-Policy": (
+            "geolocation=(), camera=(), microphone=()"
+        ),
+    }
+
+    if scheme == "https":
+        headers["Strict-Transport-Security"] = "max-age=31536000"
+
+    return headers
