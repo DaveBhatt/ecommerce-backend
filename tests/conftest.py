@@ -1,5 +1,6 @@
 from asgi_lifespan import LifespanManager
-
+import ipaddress
+from uuid import uuid4
 import pytest
 
 from httpx import ASGITransport, AsyncClient
@@ -137,9 +138,21 @@ async def client_factory(db, app_lifespan):
     original_overrides = app.dependency_overrides.copy()
     app.dependency_overrides[get_async_db] = override_get_async_db
 
-    transport = ASGITransport(app=app_lifespan.app)
+    async def create_client(
+        headers=None,
+        client=None
+    ):
+        # Give each client a unique IP unless one is explicitly supplied.
+        if client is None:
+            unique_ip = str(
+                ipaddress.IPv4Address(uuid4().int % (2**32))
+            )
+            client = (unique_ip, 12345)
 
-    async def create_client(headers=None):
+        transport = ASGITransport(
+            app=app_lifespan.app,
+            client=client,
+        )
         return AsyncClient(
             transport=transport,
             base_url="http://test",

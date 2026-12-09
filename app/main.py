@@ -26,6 +26,8 @@ from app.exceptions.cart import (
     CartNotFoundError,
     CartItemNotFoundError
 )
+from app.exceptions.rate_limit import RateLimitExceededError
+
 from app.core.exception_handlers import (
     http_exception_handler,
     validation_exception_handler,
@@ -38,8 +40,10 @@ from app.core.exception_handlers import (
     order_not_found_handler,
     empty_cart_handler,
     invalid_order_status_transition_handler,
+    rate_limit_exceeded_handler
 )
 
+from app.core.redis_client import create_redis_client
 
 from app.core.logging import setup_logging
 
@@ -48,9 +52,17 @@ setup_logging()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    redis_client = create_redis_client()
+
+    app.state.redis = redis_client
+
     try:
+        await redis_client.ping()
+
         yield
+
     finally:
+        await redis_client.aclose()
         await async_engine.dispose()
 
 app = FastAPI(
@@ -183,9 +195,15 @@ app.add_exception_handler(
 )
 
 app.add_exception_handler(
+    RateLimitExceededError,
+    rate_limit_exceeded_handler,
+)
+
+app.add_exception_handler(
     Exception,
     general_exception_handler,
 )
+
 
 
 @app.get("/")

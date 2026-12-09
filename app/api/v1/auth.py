@@ -1,6 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
+from app.dependencies.rate_limit import rate_limit
+
 from app.database.session import get_async_db
 from app.schemas import UserCreate, UserResponse, UserLogin, Token
 from app.services.auth_service import auth_service
@@ -16,6 +19,15 @@ router = APIRouter(
 @router.post(
     "/register",
     response_model=UserResponse,
+    dependencies=[
+        Depends(
+            rate_limit(
+                scope="auth-register",
+                limit=settings.RATE_LIMIT_REGISTER_REQUESTS,
+                window_seconds=settings.RATE_LIMIT_REGISTER_WINDOW_SECONDS,
+            )
+        )
+    ],
     status_code=status.HTTP_201_CREATED,
     summary="Register a new user",
     description=(
@@ -25,6 +37,7 @@ router = APIRouter(
     ),
     responses={
         409: problem_response("Email or username already exists."),
+        429: problem_response("Rate limit exceeded. Please try again later."),
     },
 )
 async def register(user: UserCreate, db: AsyncSession = Depends(get_async_db),):
@@ -47,6 +60,15 @@ async def register(user: UserCreate, db: AsyncSession = Depends(get_async_db),):
 @router.post(
     "/login",
     response_model=Token,
+    dependencies=[
+        Depends(
+            rate_limit(
+                scope="auth-login",
+                limit=settings.RATE_LIMIT_LOGIN_REQUESTS,
+                window_seconds=settings.RATE_LIMIT_LOGIN_WINDOW_SECONDS,
+            )
+        )
+    ],
     summary="Authenticate a user",
     description=(
         "Authenticate an existing user using their email address and password. "
@@ -55,6 +77,7 @@ async def register(user: UserCreate, db: AsyncSession = Depends(get_async_db),):
     ),
     responses={
         401: problem_response("Invalid email or password."),
+        429: problem_response("Rate limit exceeded. Please try again later."),
     },
 )
 async def login(credentials: UserLogin, db: AsyncSession = Depends(get_async_db),):

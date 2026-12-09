@@ -149,15 +149,15 @@ async def test_login_user_success(
     }
 
     # Register the user first
-    register_respone = await client.post(
+    register_response = await client.post(
         "/api/v1/auth/register",
         json=user_payload,
     )
 
-    assert register_respone.status_code == 201
+    assert register_response.status_code == 201
 
     # Login using the registered credentials.
-    login_reponse = await client.post(
+    login_response = await client.post(
         "/api/v1/auth/login",
         json={
             "email": user_payload["email"],
@@ -165,9 +165,9 @@ async def test_login_user_success(
         },
     )
 
-    assert login_reponse.status_code == 200
+    assert login_response.status_code == 200
 
-    data = login_reponse.json()
+    data = login_response.json()
 
     assert "access_token" in data
     assert data["access_token"]

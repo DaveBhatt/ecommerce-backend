@@ -10,12 +10,22 @@ class Settings(BaseSettings):
     POSTGRES_PASSWORD: str
     DATABASE_URL: str
     TEST_DATABASE_URL: str | None = None
+    REDIS_URL: str
 
     SECRET_KEY: str
     ALGORITHM: Literal["HS256"]
 
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(gt=0)
     REFRESH_TOKEN_EXPIRE_DAYS: int = Field(gt=0)
+
+    RATE_LIMIT_LOGIN_REQUESTS: int = Field(default=5, gt=0)
+    RATE_LIMIT_LOGIN_WINDOW_SECONDS: int = Field(default=60, gt=0)
+
+    RATE_LIMIT_REGISTER_REQUESTS: int = Field(default=3, gt=0)
+    RATE_LIMIT_REGISTER_WINDOW_SECONDS: int = Field(
+        default=3600,
+        gt=0,
+    )
 
     model_config = SettingsConfigDict(
         env_file=".env",

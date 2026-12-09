@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from app.exceptions.product import ProductNotFoundError, ProductInactiveError, InsufficientStockError
 from app.exceptions.cart import CartNotFoundError, CartItemNotFoundError
 from app.exceptions.order import OrderNotFoundError, EmptyCartError, InvalidOrderStatusTransitionError
+from app.exceptions.rate_limit import RateLimitExceededError
 
 from app.core.logging import logger
 
@@ -174,3 +175,18 @@ async def invalid_order_status_transition_handler(request: Request, exc: Invalid
             detail="Invalid order status transition.",
         )
 
+async def rate_limit_exceeded_handler(
+        request: Request,
+        exc: RateLimitExceededError,
+) -> JSONResponse:
+
+    response = create_problem_response(
+        request=request,
+        status_code=429,
+        code="RATE_LIMIT_EXCEEDED",
+        detail="Rate limit exceeded. Please try again later.",
+    )
+
+    response.headers["Retry-After"] = str(exc.retry_after)
+
+    return response
