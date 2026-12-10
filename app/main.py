@@ -2,12 +2,15 @@
 from contextlib import asynccontextmanager
 
 from typing import cast
+
 from starlette.types import ExceptionHandler
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from fastapi import FastAPI
-from starlette.exceptions import HTTPException as StarletteHTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+
 from sqlalchemy import text
 
 from app.middleware.security_headers import SecurityHeadersMiddleware
@@ -46,8 +49,8 @@ from app.core.exception_handlers import (
 )
 
 from app.core.redis_client import create_redis_client
-
 from app.core.logging import setup_logging
+from app.core.config import settings
 
 setup_logging()
 
@@ -147,6 +150,14 @@ app = FastAPI(
 
 # Register application-wide middleware.
 app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.CORS_ORIGINS,
+    allow_methods=settings.CORS_ALLOW_METHODS,
+    allow_headers=settings.CORS_ALLOW_HEADERS,
+    allow_credentials=False,
+    expose_headers=["retry-After"],
+)
 
 app.add_exception_handler(
     InvalidOrderStatusTransitionError,

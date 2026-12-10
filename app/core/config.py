@@ -27,6 +27,23 @@ class Settings(BaseSettings):
         gt=0,
     )
 
+    CORS_ORIGINS: list[str] = Field(default_factory=list)
+    # Defines which frontend origins can access the API
+
+    CORS_ALLOW_METHODS: list[str] = Field(
+        default_factory=lambda: ["GET", "POST", "PATCH", "DELETE"]
+    )
+    # Restricts permitted HTTP methods
+
+    CORS_ALLOW_HEADERS: list[str] = Field(
+        default_factory=lambda: [
+            "Authorization",
+            "Content-Type",
+            "Accept",
+        ]
+    )
+    # Restricts permitted request headers
+
     model_config = SettingsConfigDict(
         env_file=".env",
         extra="ignore",
