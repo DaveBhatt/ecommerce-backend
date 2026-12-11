@@ -1,10 +1,30 @@
+from typing import Annotated
 from uuid import UUID
-from pydantic import BaseModel, ConfigDict, Field
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+)
+
+CategoryName = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        min_length=2,
+        max_length=100,
+    ),
+]
 
 
 class CategoryCreate(BaseModel):
-    name: str = Field(min_length=2, max_length=100, description="Category name",)
-    description: str | None = Field(default=None, max_length=500, description="Category description",)
+    name: CategoryName = Field(description="Category name")
+    description: str | None = Field(
+        default=None,
+        max_length=500,
+        description="Category description",
+    )
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -17,10 +37,15 @@ class CategoryCreate(BaseModel):
         }
     )
 
+
 class CategoryUpdate(BaseModel):
-    name: str | None = None
-    description: str | None = None
-    is_active: bool | None = None
+    # Fields may be omitted, but explicit null values are rejected.
+    name: CategoryName = Field(default=None)
+    description: str | None = Field(
+        default=None,
+        max_length=500,
+    )
+    is_active: bool = Field(default=None)
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -32,6 +57,7 @@ class CategoryUpdate(BaseModel):
             ]
         }
     )
+
 
 class CategoryResponse(BaseModel):
     id: UUID
