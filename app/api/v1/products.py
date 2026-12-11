@@ -1,17 +1,15 @@
-from uuid import UUID
 from decimal import Decimal
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.dependencies.permissions import require_role
-from app.database.session import get_async_db
-from app.models.user import User
-from app.schemas.product import ProductCreate, ProductResponse, ProductUpdate
-from app.schemas.pagination import PaginatedResponse
-from app.services.product_service import product_service
 from app.api.responses import COMMON_ERROR_RESPONSES, problem_response
-
+from app.database.session import get_async_db
+from app.dependencies.permissions import require_role
+from app.schemas.pagination import PaginatedResponse
+from app.schemas.product import ProductCreate, ProductResponse, ProductUpdate
+from app.services.product_service import product_service
 
 router = APIRouter(
     prefix="/products",
@@ -22,6 +20,8 @@ router = APIRouter(
         400: problem_response("The product request could not be processed."),
     },
 )
+
+
 @router.post(
     "",
     response_model=ProductResponse,
@@ -32,6 +32,14 @@ router = APIRouter(
         "Requires an authenticated user. Returns the newly created "
         "product with its assigned identifier and other product information."
     ),
+    responses={
+        201: {
+            "description": (
+                "Product created successfully. "
+                "Returns the newly created product details."
+            ),
+        },
+    },
 )
 async def create_product(
     product_data: ProductCreate,
@@ -44,6 +52,7 @@ async def create_product(
         product_data=product_data,
     )
 
+
 @router.get(
     "",
     response_model=PaginatedResponse[ProductResponse],
@@ -54,6 +63,14 @@ async def create_product(
         "and price range, searching products, and sorting results. "
         "Pagination and filter options can be supplied as query parameters."
     ),
+    responses={
+        200: {
+            "description": (
+                "Returns a paginated list of products matching "
+                "the supplied filters and search criteria."
+            ),
+        },
+    },
 )
 async def get_all_products(
     page: int = Query(1, ge=1),
@@ -64,7 +81,7 @@ async def get_all_products(
     search: str | None = Query(default=None, min_length=1),
     sort: str | None = Query(
         default=None,
-        description="Allowed: name, -name, price, -price, created_at, -created_at,"
+        description="Allowed: name, -name, price, -price, created_at, -created_at,",
     ),
     db: AsyncSession = Depends(get_async_db),
 ):
@@ -80,6 +97,7 @@ async def get_all_products(
         sort=sort,
     )
 
+
 @router.get(
     "/{product_id}",
     response_model=ProductResponse,
@@ -89,13 +107,22 @@ async def get_all_products(
         "Retrieve the details of a specific product using its UUID. "
         "Returns the product information if it exists."
     ),
+    responses={
+        200: {
+            "description": ("Product found successfully. Returns the product details."),
+        },
+    },
 )
-async def get_product_by_id(product_id: UUID, db: AsyncSession = Depends(get_async_db),):
+async def get_product_by_id(
+    product_id: UUID,
+    db: AsyncSession = Depends(get_async_db),
+):
 
     return await product_service.get_active_product_by_id(
         db=db,
         product_id=product_id,
     )
+
 
 @router.patch(
     "/{product_id}",
@@ -107,6 +134,13 @@ async def get_product_by_id(product_id: UUID, db: AsyncSession = Depends(get_asy
         "Provide the fields that need to be changed. "
         "Requires an authenticated user and returns the updated product."
     ),
+    responses={
+        200: {
+            "description": (
+                "Product updated successfully. Returns the updated product details."
+            ),
+        },
+    },
 )
 async def update_product(
     product_id: UUID,
@@ -121,6 +155,7 @@ async def update_product(
         product_data=product_data,
     )
 
+
 @router.delete(
     "/{product_id}",
     response_model=ProductResponse,
@@ -130,6 +165,14 @@ async def update_product(
         "Remove a product from the active product catalog using its UUID. "
         "Requires an authenticated user and returns the product information."
     ),
+    responses={
+        200: {
+            "description": (
+                "Product removed from the active catalog. "
+                "Returns the product information."
+            ),
+        },
+    },
 )
 async def delete_product(
     product_id: UUID,

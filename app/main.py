@@ -97,6 +97,10 @@ app = FastAPI(
     version="0.1.0",
     openapi_tags=[
         {
+            "name": "General",
+            "description": ("General API information and service health checks."),
+        },
+        {
             "name": "Authentication",
             "description": (
                 "User registration and authentication. "
@@ -214,12 +218,29 @@ app.add_exception_handler(
 )
 
 
-@app.get("/")
+@app.get(
+    "/",
+    tags=["General"],
+    summary="API root",
+    description=(
+        "Welcome endpoint that confirms the E-commerce Backend API "
+        "application is running."
+    ),
+)
 async def root():
     return {"message": "Welcome to the E-commerce Backend API!"}
 
 
-@app.get("/health")
+@app.get(
+    "/health",
+    tags=["General"],
+    summary="Check API and database health",
+    description=(
+        "Checks API availability and database connectivity by executing "
+        "a lightweight query against the configured database. "
+        "Returns HTTP 503 if the database connection check fails."
+    ),
+)
 async def health():
     try:
         async with async_engine.connect() as connection:

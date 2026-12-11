@@ -85,8 +85,20 @@ class UserResponse(BaseModel):
     roles: list[str]
 
     model_config = ConfigDict(
-        from_attributes=True
-    )  # This allows the model to be created from an ORM object, such as a SQLAlchemy model.
+        from_attributes=True,
+        json_schema_extra={
+            "examples": [
+                {
+                    "id": "550e8400-e29b-41d4-a716-446655440002",
+                    "email": "john@example.com",
+                    "username": "johndoe",
+                    "full_name": "John Doe",
+                    "is_active": True,
+                    "roles": ["CUSTOMER"],
+                }
+            ]
+        },
+    )
 
 
 class Token(BaseModel):

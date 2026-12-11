@@ -1,20 +1,24 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
-from app.dependencies.rate_limit import rate_limit
-
-from app.database.session import get_async_db
-from app.schemas import UserCreate, UserResponse, UserLogin, Token
-from app.services.auth_service import auth_service
-from app.exceptions.auth import EmailAlreadyExistsError, UsernameAlreadyExistsError, InvalidCredentialsError
 from app.api.responses import COMMON_ERROR_RESPONSES, problem_response
+from app.core.config import settings
+from app.database.session import get_async_db
+from app.dependencies.rate_limit import rate_limit
+from app.exceptions.auth import (
+    EmailAlreadyExistsError,
+    InvalidCredentialsError,
+    UsernameAlreadyExistsError,
+)
+from app.schemas import Token, UserCreate, UserLogin, UserResponse
+from app.services.auth_service import auth_service
 
 router = APIRouter(
     prefix="/auth",
     tags=["Authentication"],
     responses=COMMON_ERROR_RESPONSES,
 )
+
 
 @router.post(
     "/register",
@@ -36,14 +40,25 @@ router = APIRouter(
         "Returns the newly created user profile."
     ),
     responses={
+        201: {
+            "description": (
+                "User account created successfully. Returns the new user profile."
+            ),
+        },
         409: problem_response("Email or username already exists."),
         429: problem_response("Rate limit exceeded. Please try again later."),
     },
 )
-async def register(user: UserCreate, db: AsyncSession = Depends(get_async_db),):
+async def register(
+    user: UserCreate,
+    db: AsyncSession = Depends(get_async_db),
+):
 
     try:
-        return await auth_service.register_user(db, user,)
+        return await auth_service.register_user(
+            db,
+            user,
+        )
 
     except EmailAlreadyExistsError:
         raise HTTPException(
@@ -56,6 +71,7 @@ async def register(user: UserCreate, db: AsyncSession = Depends(get_async_db),):
             status_code=status.HTTP_409_CONFLICT,
             detail="Username already exists",
         )
+
 
 @router.post(
     "/login",
@@ -76,11 +92,20 @@ async def register(user: UserCreate, db: AsyncSession = Depends(get_async_db),):
         "API endpoints through Bearer authentication."
     ),
     responses={
+        200: {
+            "description": (
+                "Authentication successful. Returns a JWT access token "
+                "and its token type."
+            ),
+        },
         401: problem_response("Invalid email or password."),
         429: problem_response("Rate limit exceeded. Please try again later."),
     },
 )
-async def login(credentials: UserLogin, db: AsyncSession = Depends(get_async_db),):
+async def login(
+    credentials: UserLogin,
+    db: AsyncSession = Depends(get_async_db),
+):
 
     try:
         token = await auth_service.authenticate_user(

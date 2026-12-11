@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.schemas.product import ProductResponse
 
+
 class OrderStatus(str, Enum):
     PENDING = "PENDING"
     PAID = "PAID"
@@ -14,17 +15,30 @@ class OrderStatus(str, Enum):
     DELIVERED = "DELIVERED"
     CANCELLED = "CANCELLED"
 
+
 class OrderStatusUpdate(str, Enum):
     PAID = "PAID"
     SHIPPED = "SHIPPED"
     DELIVERED = "DELIVERED"
 
+
 class UpdateOrderStatusRequest(BaseModel):
     status: OrderStatusUpdate
 
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "status": "PAID",
+                }
+            ]
+        }
+    )
+
+
 class OrderItemResponse(BaseModel):
     id: UUID
-    product: ProductResponse # This is the product that was ordered.
+    product: ProductResponse  # This is the product that was ordered.
     quantity: int
     unit_price: Decimal
     subtotal: Decimal
@@ -56,8 +70,8 @@ class OrderItemResponse(BaseModel):
         },
     )
 
-class CreateOrderRequest(BaseModel):
 
+class CreateOrderRequest(BaseModel):
     """The cart already contains the products and quantities, so we don't need to pass those."""
 
     shipping_address: str = Field(
@@ -86,13 +100,16 @@ class CreateOrderRequest(BaseModel):
         }
     )
 
+
 class OrderResponse(BaseModel):
     id: UUID
     user_id: UUID
     status: OrderStatus
     total_amount: Decimal
     shipping_address: str
-    items: list[OrderItemResponse]  # This is the list of items in the order. We'll map order.order_items to items in service layer.
+    items: list[
+        OrderItemResponse
+    ]  # This is the list of items in the order. We'll map order.order_items to items in service layer.
     created_at: datetime
     updated_at: datetime
 
@@ -133,6 +150,7 @@ class OrderResponse(BaseModel):
             ]
         },
     )
+
 
 class OrderSummaryResponse(BaseModel):
     id: UUID
