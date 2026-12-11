@@ -8,6 +8,7 @@ from app.core.exception_handlers import rate_limit_exceeded_handler
 from app.exceptions.rate_limit import RateLimitExceededError
 from app.main import app
 
+
 @pytest.mark.anyio
 async def test_validation_error_returns_problem_details(
     client: AsyncClient,
@@ -21,9 +22,7 @@ async def test_validation_error_returns_problem_details(
         },
     )
     assert response.status_code == 422
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
 
     data = response.json()
 
@@ -42,18 +41,15 @@ async def test_validation_error_returns_problem_details(
         assert "input" not in error
         assert "ctx" not in error
 
+
 @pytest.mark.anyio
 async def test_not_found_returns_problem_details(
     client: AsyncClient,
 ):
-    response = await client.get(
-        "/api/v1/this-route-does-not-exist"
-    )
+    response = await client.get("/api/v1/this-route-does-not-exist")
 
     assert response.status_code == 404
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
 
     assert response.json() == {
         "type": "about:blank",
@@ -63,6 +59,7 @@ async def test_not_found_returns_problem_details(
         "instance": "/api/v1/this-route-does-not-exist",
         "code": "HTTP_ERROR",
     }
+
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("retry_after", [1, 30, 120])
@@ -95,9 +92,7 @@ async def test_rate_limit_error_returns_problem_details(
 
     assert response.status_code == 429
 
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
 
     assert response.headers["Retry-After"] == str(retry_after)
 
@@ -114,7 +109,92 @@ async def test_rate_limit_error_returns_problem_details(
 
 
 def test_rate_limit_exception_handler_is_registered():
-    assert (
-        app.exception_handlers[RateLimitExceededError]
-        is rate_limit_exceeded_handler
+    assert app.exception_handlers[RateLimitExceededError] is rate_limit_exceeded_handler
+
+
+@pytest.mark.anyio
+async def test_invalid_uuid_returns_problem_details(
+    client: AsyncClient,
+):
+    response = await client.get("/api/v1/products/not-a-valid-uuid")
+
+    assert response.status_code == 422
+    assert response.headers["content-type"].startswith("application/problem+json")
+
+    data = response.json()
+
+    assert data["status"] == 422
+    assert data["code"] == "VALIDATION_ERROR"
+    assert data["instance"] == "/api/v1/products/not-a-valid-uuid"
+
+    assert any(error["location"] == ["path", "product_id"] for error in data["errors"])
+
+
+@pytest.mark.anyio
+async def test_invalid_pagination_returns_problem_details(
+    authenticated_client: AsyncClient,
+):
+    response = await authenticated_client.get(
+        "/api/v1/orders",
+        params={
+            "page": 0,
+            "size": 101,
+        },
     )
+
+    assert response.status_code == 422
+    assert response.headers["content-type"].startswith("application/problem+json")
+
+    data = response.json()
+
+    assert data["status"] == 422
+    assert data["code"] == "VALIDATION_ERROR"
+
+    error_locations = [error["location"] for error in data["errors"]]
+
+    assert ["query", "page"] in error_locations
+    assert ["query", "size"] in error_locations
+
+
+@pytest.mark.anyio
+async def test_invalid_order_status_returns_problem_details(
+    admin_client: AsyncClient,
+):
+    response = await admin_client.patch(
+        "/api/v1/orders/00000000-0000-0000-0000-000000000001/status",
+        json={
+            "status": "INVALID_STATUS",
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.headers["content-type"].startswith("application/problem+json")
+
+    data = response.json()
+
+    assert data["status"] == 422
+    assert data["code"] == "VALIDATION_ERROR"
+
+    assert any(error["location"] == ["body", "status"] for error in data["errors"])
+
+
+@pytest.mark.anyio
+async def test_malformed_json_returns_problem_details(
+    client: AsyncClient,
+):
+    response = await client.post(
+        "/api/v1/auth/register",
+        content='{"username": "testuser", "password": ',
+        headers={
+            "Content-Type": "application/json",
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.headers["content-type"].startswith("application/problem+json")
+
+    data = response.json()
+
+    assert data["status"] == 422
+    assert data["code"] == "VALIDATION_ERROR"
+    assert data["instance"] == "/api/v1/auth/register"
