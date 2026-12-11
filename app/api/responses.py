@@ -1,7 +1,5 @@
 from typing import Any
 
-from app.schemas.error import ProblemDetails
-
 
 def problem_response(description: str) -> dict[str, Any]:
     """
@@ -13,8 +11,10 @@ def problem_response(description: str) -> dict[str, Any]:
         "description": description,
         "content": {
             "application/problem+json": {
-                "schema": ProblemDetails.model_json_schema(),
-            }
+                "schema": {
+                    "$ref": "#/components/schemas/ProblemDetails",
+                },
+            },
         },
     }
 

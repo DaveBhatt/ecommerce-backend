@@ -1,56 +1,47 @@
 # mypy: ignore-errors
 from contextlib import asynccontextmanager
 
-from typing import cast
-
-from starlette.types import ExceptionHandler
+from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.openapi.utils import get_openapi
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
-
-from sqlalchemy import text
-
-from app.middleware.security_headers import SecurityHeadersMiddleware
 from app.api.v1.router import api_router
-from app.database.database import async_engine
-
-from app.exceptions.product import (
-    ProductNotFoundError,
-    ProductInactiveError,
-    InsufficientStockError,
+from app.core.config import settings
+from app.core.exception_handlers import (
+    cart_item_not_found_handler,
+    cart_not_found_handler,
+    empty_cart_handler,
+    general_exception_handler,
+    http_exception_handler,
+    insufficient_stock_handler,
+    invalid_order_status_transition_handler,
+    order_not_found_handler,
+    product_inactive_handler,
+    product_not_found_handler,
+    rate_limit_exceeded_handler,
+    validation_exception_handler,
 )
+from app.core.logging import setup_logging
+from app.core.redis_client import create_redis_client
+from app.database.database import async_engine
+from app.exceptions.cart import CartItemNotFoundError, CartNotFoundError
 from app.exceptions.order import (
-    OrderNotFoundError,
     EmptyCartError,
     InvalidOrderStatusTransitionError,
+    OrderNotFoundError,
 )
-from app.exceptions.cart import (
-    CartNotFoundError,
-    CartItemNotFoundError
+from app.exceptions.product import (
+    InsufficientStockError,
+    ProductInactiveError,
+    ProductNotFoundError,
 )
 from app.exceptions.rate_limit import RateLimitExceededError
-
-from app.core.exception_handlers import (
-    http_exception_handler,
-    validation_exception_handler,
-    general_exception_handler,
-    product_not_found_handler,
-    product_inactive_handler,
-    insufficient_stock_handler,
-    cart_not_found_handler,
-    cart_item_not_found_handler,
-    order_not_found_handler,
-    empty_cart_handler,
-    invalid_order_status_transition_handler,
-    rate_limit_exceeded_handler
-)
-
-from app.core.redis_client import create_redis_client
-from app.core.logging import setup_logging
-from app.core.config import settings
+from app.middleware.security_headers import SecurityHeadersMiddleware
+from app.schemas.error import ProblemDetails
 
 setup_logging()
 
@@ -69,6 +60,7 @@ async def lifespan(app: FastAPI):
     finally:
         await redis_client.aclose()
         await async_engine.dispose()
+
 
 app = FastAPI(
     lifespan=lifespan,
@@ -222,7 +214,6 @@ app.add_exception_handler(
 )
 
 
-
 @app.get("/")
 async def root():
     return {"message": "Welcome to the E-commerce Backend API!"}
@@ -247,6 +238,38 @@ async def health():
                 "database": "disconnected",
             },
         )
-    
-    
-app.include_router(api_router, prefix="/api/v1",)
+
+
+app.include_router(
+    api_router,
+    prefix="/api/v1",
+)
+
+
+def custom_openapi():
+    """
+    Generate the OpenAPI schema and register
+    the reusable RFC 9457 ProblemDetails component.
+    """
+
+    if app.openapi_schema:
+        return app.openapi_schema
+
+    openapi_schema = get_openapi(
+        title=app.title,
+        version=app.version,
+        description=app.description,
+        routes=app.routes,
+        tags=app.openapi_tags,
+    )
+
+    openapi_schema.setdefault("components", {}).setdefault("schemas", {})[
+        "ProblemDetails"
+    ] = ProblemDetails.model_json_schema()
+
+    app.openapi_schema = openapi_schema
+
+    return app.openapi_schema
+
+
+app.openapi = custom_openapi

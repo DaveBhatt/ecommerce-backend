@@ -198,3 +198,42 @@ async def test_malformed_json_returns_problem_details(
     assert data["status"] == 422
     assert data["code"] == "VALIDATION_ERROR"
     assert data["instance"] == "/api/v1/auth/register"
+
+
+def test_openapi_documents_reusable_problem_details_schema():
+    openapi_schema = app.openapi()
+
+    problem_details_ref = {"$ref": "#/components/schemas/ProblemDetails"}
+
+    # Verify the registration endpoint documents the shared schema.
+    register_response = openapi_schema["paths"]["/api/v1/auth/register"]["post"][
+        "responses"
+    ]["422"]
+
+    assert (
+        register_response["content"]["application/problem+json"]["schema"]
+        == problem_details_ref
+    )
+
+    # Verify the product endpoint documents the shared schema.
+    product_response = openapi_schema["paths"]["/api/v1/products/{product_id}"]["get"][
+        "responses"
+    ]["422"]
+
+    assert (
+        product_response["content"]["application/problem+json"]["schema"]
+        == problem_details_ref
+    )
+
+    # Verify the shared schema is registered.
+    problem_details_schema = openapi_schema["components"]["schemas"]["ProblemDetails"]
+
+    assert problem_details_schema["type"] == "object"
+
+    assert {
+        "title",
+        "status",
+        "detail",
+        "instance",
+        "code",
+    }.issubset(set(problem_details_schema["required"]))
