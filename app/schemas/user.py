@@ -1,12 +1,15 @@
 from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import (BaseModel,
-                      EmailStr,
-                      ConfigDict,
-                      Field,
-                      StringConstraints,
-                      field_validator,)
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    EmailStr,
+    Field,
+    StringConstraints,
+    field_validator,
+)
 
 
 def normalize_email(value: Any) -> Any:
@@ -14,8 +17,15 @@ def normalize_email(value: Any) -> Any:
         return value.strip().lower()
     return value
 
+
+EmailAddress = Annotated[
+    EmailStr,
+    BeforeValidator(normalize_email),
+]
+
+
 class UserCreate(BaseModel):
-    email: EmailStr
+    email: EmailAddress
     username: Annotated[
         str,
         StringConstraints(
@@ -26,11 +36,6 @@ class UserCreate(BaseModel):
     ]
     password: str = Field(min_length=8, max_length=128)
     full_name: str | None = Field(default=None, max_length=100)
-
-    @field_validator("email", mode="before")
-    @classmethod
-    def normalize_email_field(cls, value: Any) -> Any:
-        return normalize_email(value)
 
     @field_validator("full_name", mode="before")
     @classmethod
@@ -54,14 +59,10 @@ class UserCreate(BaseModel):
         }
     )
 
-class UserLogin(BaseModel):
-    email: EmailStr
-    password: str = Field(min_length=1, max_length=128)
 
-    @field_validator("email", mode="before")
-    @classmethod
-    def normalize_email_field(cls, value: Any) -> Any:
-        return normalize_email(value)
+class UserLogin(BaseModel):
+    email: EmailAddress
+    password: str = Field(min_length=1, max_length=128)
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -74,6 +75,7 @@ class UserLogin(BaseModel):
         }
     )
 
+
 class UserResponse(BaseModel):
     id: UUID
     email: EmailStr
@@ -82,7 +84,10 @@ class UserResponse(BaseModel):
     is_active: bool
     roles: list[str]
 
-    model_config = ConfigDict(from_attributes=True) # This allows the model to be created from an ORM object, such as a SQLAlchemy model.
+    model_config = ConfigDict(
+        from_attributes=True
+    )  # This allows the model to be created from an ORM object, such as a SQLAlchemy model.
+
 
 class Token(BaseModel):
     access_token: str
@@ -98,4 +103,3 @@ class Token(BaseModel):
             ]
         }
     )
-
