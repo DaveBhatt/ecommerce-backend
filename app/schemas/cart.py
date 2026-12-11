@@ -37,6 +37,7 @@ class CartItemResponse(BaseModel):
         },
     )
 
+
 class CartResponse(BaseModel):
     id: UUID
     user_id: UUID
@@ -87,7 +88,7 @@ class CartResponse(BaseModel):
 
 class AddCartItemRequest(BaseModel):
     product_id: UUID
-    quantity: int = Field(ge=1)
+    quantity: int = Field(ge=1, strict=True)
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -100,9 +101,11 @@ class AddCartItemRequest(BaseModel):
         }
     )
 
+
 class UpdateCartItemRequest(BaseModel):
     quantity: int = Field(
         ge=0,
+        strict=True,
         description="New quantity. Use 0 to remove the item.",
     )
 
