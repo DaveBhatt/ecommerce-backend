@@ -3,28 +3,41 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from jose import JWTError, jwt
+
 from pwdlib import PasswordHash
+from pwdlib.hashers.argon2 import Argon2Hasher
 from pwdlib.hashers.bcrypt import BcryptHasher
 
 from app.core.config import settings
 
-
-password_hasher = PasswordHash((BcryptHasher(),))
+# Argon2id is preferred for new password hashes.
+# Bcrypt remains available to verify existing password hashes.
+password_hasher = PasswordHash(
+    (
+        Argon2Hasher(),
+        BcryptHasher(),
+    )
+)
 
 
 def hash_password(password: str) -> str:
+    """Hash a password using the preferred Argon2id algorithm."""
     return password_hasher.hash(password)
 
-
-def verify_password(
+def verify_password_and_update(
     plain_password: str,
     hashed_password: str,
-) -> bool:
-    return password_hasher.verify(
+) -> tuple[bool, str | None]:
+    """
+    Verify a password and return an upgraded hash when necessary.
+
+    Existing bcrypt hashes can be upgraded to Argon2id
+    after successful authentication.
+    """
+    return password_hasher.verify_and_update(
         plain_password,
         hashed_password,
     )
-
 
 def create_access_token(data: Mapping[str, Any]) -> str:
     if not isinstance(data.get("sub"), str) or not data["sub"].strip():

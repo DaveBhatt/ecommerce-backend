@@ -26,7 +26,7 @@ MarkupSafe==3.0.3
 packaging==26.2
 pluggy==1.6.0
 psycopg2-binary==2.9.12
-pwdlib==0.3.0
+pwdlib[argon2]==0.3.0
 pyasn1==0.6.4
 pycparser==3.0
 pydantic==2.13.4

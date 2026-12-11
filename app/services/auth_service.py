@@ -1,5 +1,5 @@
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.core.security import hash_password, verify_password, create_access_token
+from app.core.security import hash_password, verify_password_and_update, create_access_token
 
 from app.models.user import User
 from app.models.role import Role
@@ -93,7 +93,12 @@ class AuthService:
             await db.rollback()
             raise
 
-    async def authenticate_user(self, db: AsyncSession, email: str, password: str,) -> str:
+    async def authenticate_user(
+        self,
+        db: AsyncSession,
+        email: str,
+        password: str,
+    ) -> str:
 
         """This method:
         looks up the user
@@ -106,14 +111,18 @@ class AuthService:
         if user is None:
             raise InvalidCredentialsError()
 
-        if not verify_password(
+        is_valid, updated_hash = verify_password_and_update(
             password,
             user.hashed_password,
-        ):
+        )
+
+        if not is_valid or not user.is_active:
             raise InvalidCredentialsError()
 
-        if not user.is_active:
-            raise InvalidCredentialsError()
+        # Upgrade lagacy password hashes after successful authentication.
+        if updated_hash is not None:
+            user.hashed_password = updated_hash
+            await db.commit()
 
         return create_access_token(
             {

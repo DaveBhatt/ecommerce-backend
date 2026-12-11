@@ -5,11 +5,12 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from jose import jwt
+from pwdlib.hashers.bcrypt import BcryptHasher
 
 from app.core.config import settings
 from app.core.security import verify_access_token
 
-from sqlalchemy import update
+from sqlalchemy import update, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import User
@@ -481,3 +482,198 @@ def test_access_token_without_expiration_is_rejected():
 
     with pytest.raises(ValueError, match="Invalid token"):
         verify_access_token(token)
+
+@pytest.mark.anyio
+async def test_login_upgrades_legacy_bcrypt_hash(client, db: AsyncSession):
+    """Successful login should upgrade a legacy bcrypt hash to Argon2id."""
+
+    payload = {
+        "email": "legacyuser@example.com",
+        "username": "legacyuser",
+        "password": "LegacyPassword123!",
+        "full_name": "Legacy User",
+    }
+
+    # Register the user normally.
+    register_response = await client.post(
+        "/api/v1/auth/register",
+        json=payload,
+    )
+
+    assert register_response.status_code == 201
+
+    # Retrieve the newly registered user.
+    result = await db.execute(
+        select(User).where(User.email == payload["email"])
+    )
+    user = result.scalar_one()
+
+    # Simulate a password hash created by the legacy bcrypt system.
+    legacy_hash = BcryptHasher().hash(payload["password"])
+    user.hashed_password = legacy_hash
+
+    await db.flush()
+
+    assert user.hashed_password.startswith("$2")
+
+    # Authenticate using the original password.
+    login_response = await client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": payload["email"],
+            "password": payload["password"],
+        },
+    )
+
+    assert login_response.status_code == 200
+
+    # Verify that the stored password hash was upgraded.
+    await db.refresh(user)
+
+    assert user.hashed_password.startswith("$argon2id$")
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "password",
+    [
+        "",
+        "A" * 129,
+    ],
+)
+async def test_login_rejects_invalid_password_length(
+    client: AsyncClient,
+    password: str,
+):
+    response = await client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "validation@example.com",
+            "password": password,
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json()["status"] == 422
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "username",
+    [
+        "ab",
+        "   ",
+        "a" * 51,
+    ],
+)
+async def test_registration_rejects_invalid_username(
+    client: AsyncClient,
+    username: str,
+):
+    response = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "invalidusername@example.com",
+            "username": username,
+            "password": "StrongPassword123!",
+            "full_name": "Invalid Username",
+        },
+    )
+
+    assert response.status_code == 422
+
+@pytest.mark.anyio
+async def test_registration_strips_username_whitespace(
+    client: AsyncClient,
+):
+    response = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "normalized@example.com",
+            "username": "  normalizeduser  ",
+            "password": "StrongPassword123!",
+            "full_name": "Normalized User",
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["username"] == "normalizeduser"
+
+@pytest.mark.anyio
+async def test_registration_normalizes_email(
+    client: AsyncClient,
+):
+    response = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "  JOHN@EXAMPLE.COM  ",
+            "username": "emailnormalized",
+            "password": "StrongPassword123!",
+            "full_name": "Email Normalization",
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["email"] == "john@example.com"
+
+@pytest.mark.anyio
+async def test_login_normalizes_email(
+    client: AsyncClient,
+):
+    payload = {
+        "email": "john@example.com",
+        "username": "loginormalized",
+        "password": "StrongPassword123!",
+        "full_name": "Login Normalization",
+    }
+
+    register_response = await client.post(
+        "/api/v1/auth/register",
+        json=payload,
+    )
+
+    assert register_response.status_code == 201
+
+    login_response = await client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "  JOHN@EXAMPLE.COM  ",
+            "password": payload["password"],
+        },
+    )
+
+    assert login_response.status_code == 200
+    assert "access_token" in login_response.json()
+
+@pytest.mark.anyio
+async def test_registration_strips_full_name_whitespace(
+    client: AsyncClient,
+):
+    response = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "fullname@example.com",
+            "username": "fullnameuser",
+            "password": "StrongPassword123!",
+            "full_name": "  John Doe  ",
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["full_name"] == "John Doe"
+
+
+@pytest.mark.anyio
+async def test_registration_converts_blank_full_name_to_none(
+    client: AsyncClient,
+):
+    response = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "blankname@example.com",
+            "username": "blanknameuser",
+            "password": "StrongPassword123!",
+            "full_name": "   ",
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["full_name"] is None
