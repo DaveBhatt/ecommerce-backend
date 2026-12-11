@@ -1,19 +1,57 @@
-from decimal import Decimal
-from uuid import UUID
 from datetime import datetime
+from decimal import Decimal
+from typing import Annotated
+from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+)
+
+
+ProductName = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        min_length=2,
+        max_length=255,
+    ),
+]
+
+ProductSKU = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        min_length=3,
+        max_length=100,
+    ),
+]
 
 
 class ProductBase(BaseModel):
-    name: str = Field(min_length=2, max_length=255, description="Product name",)
-    description: str | None = Field(default=None, max_length=1000, description="Product description",)
-    price: Decimal = Field(ge=0, decimal_places=2, max_digits=10, description="Product price",)
-    stock_quantity: int = Field(default=0, ge=0, description="Available stock",)
+    name: ProductName = Field(description="Product name")
+    description: str | None = Field(
+        default=None,
+        max_length=1000,
+        description="Product description",
+    )
+    price: Decimal = Field(
+        ge=0,
+        decimal_places=2,
+        max_digits=10,
+        description="Product price",
+    )
+    stock_quantity: int = Field(
+        default=0,
+        ge=0,
+        description="Available stock",
+    )
     category_id: UUID
 
 class ProductCreate(ProductBase):
-    sku: str = Field(min_length=3, max_length=100, description="Stock Keeping Unit",)
+    sku: ProductSKU = Field(description="Stock Keeping Unit")
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -31,13 +69,18 @@ class ProductCreate(ProductBase):
     )
 
 class ProductUpdate(BaseModel):
-    name: str | None = Field(default=None, min_length=2, max_length=255,)
-    description: str | None = None
-    sku: str | None = Field(default=None, min_length=3, max_length=100,)
-    price: Decimal | None = Field(default=None, ge=0,)
-    stock_quantity: int | None = Field(default=None, ge=0,)
-    category_id: UUID | None = None
-    is_active: bool | None = None
+    name: ProductName = Field(default=None)
+    description: str | None = Field(default=None, max_length=1000)
+    sku: ProductSKU = Field(default=None)
+    price: Decimal = Field(
+        default=None,
+        ge=0,
+        decimal_places=2,
+        max_digits=10,
+    )
+    stock_quantity: int = Field(default=None, ge=0)
+    category_id: UUID = Field(default=None)
+    is_active: bool = Field(default=None)
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -50,7 +93,6 @@ class ProductUpdate(BaseModel):
             ]
         }
     )
-
 
 class ProductResponse(ProductBase):
     id: UUID

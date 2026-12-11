@@ -121,6 +121,52 @@ async def test_create_product_requires_authentication(
             },
             id="missing-sku",
         ),
+        pytest.param(
+            {
+                "name": "   ",
+                "price": "100.00",
+                "category_id": "00000000-0000-0000-0000-000000000001",
+                "sku": "VALID-SKU-004",
+            },
+            id="whitespace-only-name",
+        ),
+        pytest.param(
+            {
+                "name": "Valid Product",
+                "price": "100.00",
+                "category_id": "00000000-0000-0000-0000-000000000001",
+                "sku": "   ",
+            },
+            id="whitespace-only-sku",
+        ),
+        pytest.param(
+            {
+                "name": "Excessive Precision Product",
+                "price": "100.999",
+                "category_id": "00000000-0000-0000-0000-000000000001",
+                "sku": "PRECISION-SKU-001",
+            },
+            id="price-excessive-decimal-places",
+        ),
+        pytest.param(
+            {
+                "name": "Excessive Digits Product",
+                "price": "123456789.00",
+                "category_id": "00000000-0000-0000-0000-000000000001",
+                "sku": "PRECISION-SKU-002",
+            },
+            id="price-exceeds-maximum-digits",
+        ),
+        pytest.param(
+            {
+                "name": "Description Length Product",
+                "description": "x" * 1001,
+                "price": "100.00",
+                "category_id": "00000000-0000-0000-0000-000000000001",
+                "sku": "DESCRIPTION-SKU-001",
+            },
+            id="description-too-long",
+        ),
     ],
 )
 async def test_create_product_validation_errors(
@@ -913,6 +959,26 @@ async def test_update_product_with_nonexistent_category(
         pytest.param({"price": "-10.00"}, id="negative-price"),
         pytest.param({"stock_quantity": -1}, id="negative-stock"),
         pytest.param({"sku": "AB"}, id="sku-too-short"),
+        pytest.param(
+            {"price": "100.999"},
+            id="price-excessive-decimal-places",
+        ),
+        pytest.param(
+            {"price": "123456789.00"},
+            id="price-exceeds-maximum-digits",
+        ),
+        pytest.param(
+            {"description": "x" * 1001},
+            id="description-too-long",
+        ),
+        pytest.param(
+            {"name": "   "},
+            id="whitespace-only-name",
+        ),
+        pytest.param(
+            {"sku": "   "},
+            id="whitespace-only-sku",
+        ),
     ],
 )
 async def test_update_product_validation_errors(
@@ -1189,3 +1255,72 @@ async def test_customer_cannot_delete_product(
 
     assert response.status_code == 403
     assert response.headers["content-type"].startswith("application/problem+json")
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "payload",
+    [
+        pytest.param({"name": None}, id="null-name"),
+        pytest.param({"sku": None}, id="null-sku"),
+        pytest.param({"price": None}, id="null-price"),
+        pytest.param({"stock_quantity": None}, id="null-stock"),
+        pytest.param({"category_id": None}, id="null-category"),
+        pytest.param({"is_active": None}, id="null-is-active"),
+    ],
+)
+async def test_update_product_rejects_null_non_nullable_fields(
+    admin_client: AsyncClient,
+    test_category: dict,
+    payload: dict,
+):
+    create_response = await admin_client.post(
+        "/api/v1/products",
+        json={
+            "name": "Null Validation Product",
+            "price": "500.00",
+            "stock_quantity": 10,
+            "category_id": test_category["id"],
+            "sku": "NULL-VALIDATION-001",
+        },
+    )
+
+    assert create_response.status_code == 201
+    product_id = create_response.json()["id"]
+
+    response = await admin_client.patch(
+        f"/api/v1/products/{product_id}",
+        json=payload,
+    )
+
+    assert response.status_code == 422
+    assert response.headers["content-type"].startswith(
+        "application/problem+json"
+    )
+
+@pytest.mark.anyio
+async def test_update_product_can_clear_description(
+    admin_client: AsyncClient,
+    test_category: dict,
+):
+    create_response = await admin_client.post(
+        "/api/v1/products",
+        json={
+            "name": "Description Update Product",
+            "description": "Original description.",
+            "price": "500.00",
+            "stock_quantity": 10,
+            "category_id": test_category["id"],
+            "sku": "DESCRIPTION-UPDATE-001",
+        },
+    )
+
+    assert create_response.status_code == 201
+    product_id = create_response.json()["id"]
+
+    response = await admin_client.patch(
+        f"/api/v1/products/{product_id}",
+        json={"description": None},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["description"] is None
