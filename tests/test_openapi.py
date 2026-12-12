@@ -81,3 +81,18 @@ def test_openapi_documents_schema_examples():
     order_status_examples = schemas["UpdateOrderStatusRequest"]["examples"]
 
     assert order_status_examples[0]["status"] == "PAID"
+
+
+def test_all_resource_endpoints_are_under_v1():
+    openapi_schema = app.openapi()
+
+    paths = openapi_schema["paths"]
+
+    # Root and health endpoints are intentionally unversioned.
+    unversioned_paths = {"/", "/health"}
+
+    resource_paths = [path for path in paths if path not in unversioned_paths]
+
+    assert resource_paths
+
+    assert all(path.startswith("/api/v1/") for path in resource_paths)
