@@ -12,9 +12,7 @@ async def test_root(client: AsyncClient):
     response = await client.get("/")
 
     assert response.status_code == 200
-    assert response.json() == {
-        "message": "Welcome to the E-commerce Backend API!"
-    }
+    assert response.json() == {"message": "Welcome to the E-commerce Backend API!"}
 
 
 @pytest.mark.anyio
@@ -83,5 +81,55 @@ async def test_health_returns_unhealthy_when_database_is_disconnected(
     assert response.status_code == 503
     assert response.json() == {
         "status": "unhealthy",
+        "database": "disconnected",
+    }
+
+
+@pytest.mark.anyio
+async def test_health_live_returns_alive(client: AsyncClient):
+    response = await client.get("/health/live")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "alive",
+    }
+
+
+@pytest.mark.anyio
+async def test_health_ready_returns_ready_when_database_is_connected(
+    client: AsyncClient,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        main_module,
+        "check_database_connection",
+        AsyncMock(return_value=True),
+    )
+
+    response = await client.get("/health/ready")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "ready",
+        "database": "connected",
+    }
+
+
+@pytest.mark.anyio
+async def test_health_ready_returns_not_ready_when_database_is_disconnected(
+    client: AsyncClient,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        main_module,
+        "check_database_connection",
+        AsyncMock(return_value=False),
+    )
+
+    response = await client.get("/health/ready")
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "status": "not_ready",
         "database": "disconnected",
     }

@@ -89,10 +89,29 @@ def test_all_resource_endpoints_are_under_v1():
     paths = openapi_schema["paths"]
 
     # Root and health endpoints are intentionally unversioned.
-    unversioned_paths = {"/", "/health"}
+    unversioned_paths = {
+        "/",
+        "/health",
+        "/health/live",
+        "/health/ready",
+    }
 
     resource_paths = [path for path in paths if path not in unversioned_paths]
 
     assert resource_paths
 
     assert all(path.startswith("/api/v1/") for path in resource_paths)
+
+
+def test_openapi_documents_health_endpoints():
+    openapi_schema = app.openapi()
+
+    paths = openapi_schema["paths"]
+
+    assert "/health/live" in paths
+    assert "/health/ready" in paths
+    assert "/health" in paths
+
+    assert paths["/health/live"]["get"]["summary"] == "Check application liveness"
+
+    assert paths["/health/ready"]["get"]["summary"] == "Check application readiness"

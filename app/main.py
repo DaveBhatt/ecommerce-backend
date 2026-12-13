@@ -233,34 +233,82 @@ async def root():
     return {"message": "Welcome to the E-commerce Backend API!"}
 
 
+async def check_database_connection() -> bool:
+    """
+    Check whether the application can connect to PostgreSQL.
+    """
+    try:
+        async with async_engine.connect() as connection:
+            await connection.execute(text("SELECT 1"))
+
+        return True
+
+    except Exception:
+        return False
+
+
+@app.get(
+    "/health/live",
+    tags=["General"],
+    summary="Check application liveness",
+    description=(
+        "Confirms that the application process is running. "
+        "Does not check external dependencies."
+    ),
+)
+async def health_live():
+    return {
+        "status": "alive",
+    }
+
+
+@app.get(
+    "/health/ready",
+    tags=["General"],
+    summary="Check application readiness",
+    description=(
+        "Checks whether the application can access PostgreSQL. "
+        "Returns HTTP 503 if the database connection check fails."
+    ),
+)
+async def health_ready():
+    if await check_database_connection():
+        return {
+            "status": "ready",
+            "database": "connected",
+        }
+
+    return JSONResponse(
+        status_code=503,
+        content={
+            "status": "not_ready",
+            "database": "disconnected",
+        },
+    )
+
+
 @app.get(
     "/health",
     tags=["General"],
     summary="Check API and database health",
     description=(
-        "Checks API availability and database connectivity by executing "
-        "a lightweight query against the configured database. "
-        "Returns HTTP 503 if the database connection check fails."
+        "Backward-compatible health endpoint that checks database connectivity."
     ),
 )
 async def health():
-    try:
-        async with async_engine.connect() as connection:
-            await connection.execute(text("SELECT 1"))
-
+    if await check_database_connection():
         return {
             "status": "healthy",
             "database": "connected",
         }
 
-    except Exception:
-        return JSONResponse(
-            status_code=503,
-            content={
-                "status": "unhealthy",
-                "database": "disconnected",
-            },
-        )
+    return JSONResponse(
+        status_code=503,
+        content={
+            "status": "unhealthy",
+            "database": "disconnected",
+        },
+    )
 
 
 app.include_router(
