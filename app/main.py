@@ -40,6 +40,7 @@ from app.exceptions.product import (
     ProductNotFoundError,
 )
 from app.exceptions.rate_limit import RateLimitExceededError
+from app.middleware.request_logging import RequestLoggingMiddleware
 from app.middleware.security_headers import SecurityHeadersMiddleware
 from app.schemas.error import ProblemDetails
 
@@ -146,13 +147,14 @@ app = FastAPI(
 
 # Register application-wide middleware.
 app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(RequestLoggingMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
     allow_methods=settings.CORS_ALLOW_METHODS,
     allow_headers=settings.CORS_ALLOW_HEADERS,
     allow_credentials=False,
-    expose_headers=["retry-After"],
+    expose_headers=["retry-After", "X-Request-ID"],
 )
 
 app.add_exception_handler(

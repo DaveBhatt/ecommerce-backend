@@ -2,25 +2,32 @@ from http import HTTPStatus
 
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
-from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import JSONResponse
-
-from app.exceptions.product import ProductNotFoundError, ProductInactiveError, InsufficientStockError
-from app.exceptions.cart import CartNotFoundError, CartItemNotFoundError
-from app.exceptions.order import OrderNotFoundError, EmptyCartError, InvalidOrderStatusTransitionError
-from app.exceptions.rate_limit import RateLimitExceededError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.logging import logger
 from app.core.security import get_security_headers
+from app.exceptions.cart import CartItemNotFoundError, CartNotFoundError
+from app.exceptions.order import (
+    EmptyCartError,
+    InvalidOrderStatusTransitionError,
+    OrderNotFoundError,
+)
+from app.exceptions.product import (
+    InsufficientStockError,
+    ProductInactiveError,
+    ProductNotFoundError,
+)
+from app.exceptions.rate_limit import RateLimitExceededError
+
 
 def create_problem_response(
-        request: Request,
-        status_code: int,
-        code: str,
-        detail: str,
-        errors: list[dict] | None = None,
-    ) -> JSONResponse:
-
+    request: Request,
+    status_code: int,
+    code: str,
+    detail: str,
+    errors: list[dict] | None = None,
+) -> JSONResponse:
     """
     Helper function to create a standardized RFC 9457 Problem Details response.
     Application-specific fields such as 'code' and 'errors' are extension members
@@ -45,6 +52,11 @@ def create_problem_response(
 
     headers = get_security_headers(request.url.scheme)
 
+    request_id = getattr(request.state, "request_id", None)
+
+    if request_id:
+        headers["X-Request-ID"] = request_id
+
     return JSONResponse(
         status_code=status_code,
         content=problem,
@@ -52,7 +64,11 @@ def create_problem_response(
         headers=headers,
     )
 
-async def http_exception_handler(request: Request, exc: StarletteHTTPException,) -> JSONResponse:
+
+async def http_exception_handler(
+    request: Request,
+    exc: StarletteHTTPException,
+) -> JSONResponse:
 
     detail = (
         exc.detail
@@ -66,32 +82,41 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException,)
         detail=detail,
     )
 
-async def validation_exception_handler(request: Request, exc: RequestValidationError,) -> JSONResponse:
-     # Do not expose submitted input input values or internal validation context.
-     safe_errors = [
-         {
-             "location": error["loc"],
-             "message": error["msg"],
-             "type": error["type"],
-         }
-         for error in exc.errors()
-     ]
-     return create_problem_response(
-             request=request,
-             status_code=422,
-             code="VALIDATION_ERROR",
-             detail="Request validation failed.",
-             errors=safe_errors
-         )
+
+async def validation_exception_handler(
+    request: Request,
+    exc: RequestValidationError,
+) -> JSONResponse:
+    # Do not expose submitted input input values or internal validation context.
+    safe_errors = [
+        {
+            "location": error["loc"],
+            "message": error["msg"],
+            "type": error["type"],
+        }
+        for error in exc.errors()
+    ]
+    return create_problem_response(
+        request=request,
+        status_code=422,
+        code="VALIDATION_ERROR",
+        detail="Request validation failed.",
+        errors=safe_errors,
+    )
 
 
-async def general_exception_handler(request: Request, exc: Exception,) -> JSONResponse:
+async def general_exception_handler(
+    request: Request,
+    exc: Exception,
+) -> JSONResponse:
+
+    request_id = getattr(request.state, "request_id", None)
 
     logger.exception(
-        "Unhandled exception while processing %s %s: %s",
-        request.method,
-        request.url.path,
-        exc,
+        "Unhandled exception while processing request",
+        method=request.method,
+        path=request.url.path,
+        request_id=request_id,
     )
 
     return create_problem_response(
@@ -102,83 +127,113 @@ async def general_exception_handler(request: Request, exc: Exception,) -> JSONRe
     )
 
 
-async def product_not_found_handler(request: Request, exc: ProductNotFoundError,) -> JSONResponse:
+async def product_not_found_handler(
+    request: Request,
+    exc: ProductNotFoundError,
+) -> JSONResponse:
 
     return create_problem_response(
-            request=request,
-            status_code=404,
-            code="PRODUCT_NOT_FOUND",
-            detail="Product not found.",
-        )
+        request=request,
+        status_code=404,
+        code="PRODUCT_NOT_FOUND",
+        detail="Product not found.",
+    )
 
 
-async def product_inactive_handler(request: Request, exc: ProductInactiveError,) -> JSONResponse:
-
-    return create_problem_response(
-            request=request,
-            status_code=400,
-            code="PRODUCT_INACTIVE",
-            detail="Product is inactive.",
-        )
-
-
-async def insufficient_stock_handler(request: Request, exc: InsufficientStockError,) -> JSONResponse:
+async def product_inactive_handler(
+    request: Request,
+    exc: ProductInactiveError,
+) -> JSONResponse:
 
     return create_problem_response(
-            request=request,
-            status_code=400,
-            code="INSUFFICIENT_STOCK",
-            detail="Insufficient stock available.",
-        )
+        request=request,
+        status_code=400,
+        code="PRODUCT_INACTIVE",
+        detail="Product is inactive.",
+    )
 
-async def cart_not_found_handler(request: Request, exc: CartNotFoundError,) -> JSONResponse:
 
-    return create_problem_response(
-            request=request,
-            status_code=404,
-            code="CART_NOT_FOUND",
-            detail="Cart not found.",
-        )
-
-async def cart_item_not_found_handler(request: Request, exc: CartItemNotFoundError,) -> JSONResponse:
+async def insufficient_stock_handler(
+    request: Request,
+    exc: InsufficientStockError,
+) -> JSONResponse:
 
     return create_problem_response(
-            request=request,
-            status_code=404,
-            code="CART_ITEM_NOT_FOUND",
-            detail="Cart item not found.",
-        )
+        request=request,
+        status_code=400,
+        code="INSUFFICIENT_STOCK",
+        detail="Insufficient stock available.",
+    )
 
-async def order_not_found_handler(request: Request, exc: OrderNotFoundError,) -> JSONResponse:
 
-    return create_problem_response(
-            request=request,
-            status_code=404,
-            code="ORDER_NOT_FOUND",
-            detail="Order not found.",
-        )
-
-async def empty_cart_handler(request: Request, exc: EmptyCartError,) -> JSONResponse:
+async def cart_not_found_handler(
+    request: Request,
+    exc: CartNotFoundError,
+) -> JSONResponse:
 
     return create_problem_response(
-            request=request,
-            status_code=400,
-            code="EMPTY_CART",
-            detail="Cannot create an order from an empty cart.",
-        )
+        request=request,
+        status_code=404,
+        code="CART_NOT_FOUND",
+        detail="Cart not found.",
+    )
 
-async def invalid_order_status_transition_handler(request: Request, exc: InvalidOrderStatusTransitionError,) -> JSONResponse:
+
+async def cart_item_not_found_handler(
+    request: Request,
+    exc: CartItemNotFoundError,
+) -> JSONResponse:
 
     return create_problem_response(
-            request=request,
-            status_code=400,
-            code="INVALID_ORDER_STATUS_TRANSITION",
-            detail="Invalid order status transition.",
-        )
+        request=request,
+        status_code=404,
+        code="CART_ITEM_NOT_FOUND",
+        detail="Cart item not found.",
+    )
+
+
+async def order_not_found_handler(
+    request: Request,
+    exc: OrderNotFoundError,
+) -> JSONResponse:
+
+    return create_problem_response(
+        request=request,
+        status_code=404,
+        code="ORDER_NOT_FOUND",
+        detail="Order not found.",
+    )
+
+
+async def empty_cart_handler(
+    request: Request,
+    exc: EmptyCartError,
+) -> JSONResponse:
+
+    return create_problem_response(
+        request=request,
+        status_code=400,
+        code="EMPTY_CART",
+        detail="Cannot create an order from an empty cart.",
+    )
+
+
+async def invalid_order_status_transition_handler(
+    request: Request,
+    exc: InvalidOrderStatusTransitionError,
+) -> JSONResponse:
+
+    return create_problem_response(
+        request=request,
+        status_code=400,
+        code="INVALID_ORDER_STATUS_TRANSITION",
+        detail="Invalid order status transition.",
+    )
+
 
 async def rate_limit_exceeded_handler(
-        request: Request,
-        exc: RateLimitExceededError,
+    request: Request,
+    exc: RateLimitExceededError,
 ) -> JSONResponse:
 
     response = create_problem_response(

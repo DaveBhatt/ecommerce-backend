@@ -1,8 +1,9 @@
 import json
+import uuid
 
 import pytest
 from fastapi import Request
-from httpx import AsyncClient
+from httpx import ASGITransport, AsyncClient
 
 from app.core.exception_handlers import rate_limit_exceeded_handler
 from app.exceptions.rate_limit import RateLimitExceededError
@@ -237,3 +238,48 @@ def test_openapi_documents_reusable_problem_details_schema():
         "instance",
         "code",
     }.issubset(set(problem_details_schema["required"]))
+
+
+@pytest.mark.anyio
+async def test_unhandled_exception_returns_request_id():
+    async def trigger_error():
+        raise RuntimeError("Simulated internal server error")
+
+    app.add_api_route(
+        "/_test/unhandled-error",
+        trigger_error,
+        methods=["GET"],
+    )
+
+    test_route = app.router.routes[-1]
+
+    transport = ASGITransport(
+        app=app,
+        raise_app_exceptions=False,
+    )
+
+    try:
+        async with AsyncClient(
+            transport=transport,
+            base_url="http://test",
+        ) as client:
+            response = await client.get("/_test/unhandled-error")
+
+        assert response.status_code == 500
+
+        assert response.headers["content-type"].startswith("application/problem+json")
+
+        assert "x-request-id" in response.headers
+
+        request_id = response.headers["x-request-id"]
+
+        uuid.UUID(request_id)
+
+        data = response.json()
+
+        assert data["status"] == 500
+        assert data["code"] == "INTERNAL_SERVER_ERROR"
+        assert data["detail"] == "An unexpected error occurred."
+
+    finally:
+        app.router.routes.remove(test_route)
