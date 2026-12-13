@@ -1,0 +1,59 @@
+﻿# Environment files and secrets
+.env
+.env.*
+!.env.example
+
+# Python virtual environments
+.venv/
+venv/
+env/
+
+# Python cache and compiled files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Testing and coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+
+# Type checking and linting
+.mypy_cache/
+.pyright/
+.ruff_cache/
+
+# Git
+.git/
+.gitignore
+
+# IDE and editor files
+.vscode/
+.idea/
+
+# Logs
+*.log
+logs/
+
+# Local database and Redis data
+postgres_data/
+redis_data/
+
+# Development and testing files
+tests/
+pytest.ini
+requirements.txt
+
+# Docker Compose configuration is not needed inside the image
+docker-compose*.yml
+compose*.yml
+
+# Documentation
+README.md
+
+# Exclude Python caches recursively
+**/__pycache__/
+**/*.py[cod]
