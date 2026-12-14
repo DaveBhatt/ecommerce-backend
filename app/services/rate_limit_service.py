@@ -41,7 +41,7 @@ if estimated_count + 1 > limit then
     if threshold >= 0 then
 
         -- Previous bucket is responsible for exceeding the limit.
-        retry_after = 
+        retry_after =
             window * (1 - threshold / previous_count) - elapsed
 
     else
@@ -49,7 +49,7 @@ if estimated_count + 1 > limit then
         -- Current bucket alone is exceeding the limit.
         -- Wait for it to become the previous bucket,
         -- then wait for its weighted contribution to decrease.
-        retry_after = 
+        retry_after =
             (window - elapsed)
             + window * (1 - (limit - 1) / current_count)
 
