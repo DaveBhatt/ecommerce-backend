@@ -1,19 +1,17 @@
-import pytest
-from httpx import AsyncClient
-
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
+import pytest
+from httpx import AsyncClient
 from jose import jwt
 from pwdlib.hashers.bcrypt import BcryptHasher
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.security import verify_access_token
-
-from sqlalchemy import update, select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from app.models import User
+
 
 @pytest.mark.anyio
 async def test_register_user_success(client: AsyncClient):
@@ -26,7 +24,10 @@ async def test_register_user_success(client: AsyncClient):
         "full_name": "Test User",
     }
 
-    response = await client.post("/api/v1/auth/register", json=payload,)
+    response = await client.post(
+        "/api/v1/auth/register",
+        json=payload,
+    )
 
     assert response.status_code == 201
     data = response.json()
@@ -42,6 +43,7 @@ async def test_register_user_success(client: AsyncClient):
 
     assert "password" not in data
     assert "hashed_password" not in data
+
 
 @pytest.mark.anyio
 async def test_register_user_duplicate_email(client: AsyncClient):
@@ -63,14 +65,16 @@ async def test_register_user_duplicate_email(client: AsyncClient):
 
     # Register the first user.
     first_response = await client.post(
-        "/api/v1/auth/register", json=first_user,
+        "/api/v1/auth/register",
+        json=first_user,
     )
 
     assert first_response.status_code == 201
 
     # Attempt to register another user with the same email.
     second_response = await client.post(
-        "/api/v1/auth/register", json=second_user,
+        "/api/v1/auth/register",
+        json=second_user,
     )
 
     assert second_response.status_code == 409
@@ -92,6 +96,7 @@ async def test_register_user_duplicate_email(client: AsyncClient):
         "code": "HTTP_ERROR",
     }
 
+
 @pytest.mark.anyio
 async def test_get_current_user_requires_authentication(
     client: AsyncClient,
@@ -102,15 +107,14 @@ async def test_get_current_user_requires_authentication(
 
     assert response.status_code == 401
 
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
 
     data = response.json()
 
     assert data["status"] == 401
     assert data["title"] == "Unauthorized"
     assert data["instance"] == "/api/v1/users/me"
+
 
 @pytest.mark.anyio
 async def test_get_current_user_rejects_invalid_token(
@@ -127,14 +131,13 @@ async def test_get_current_user_rejects_invalid_token(
 
     assert response.status_code == 401
 
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
 
     data = response.json()
 
     assert data["status"] == 401
     assert data["detail"] == "Invalid authentication credentials"
+
 
 @pytest.mark.anyio
 async def test_login_user_success(
@@ -174,6 +177,7 @@ async def test_login_user_success(
     assert data["access_token"]
     assert data["token_type"] == "bearer"
 
+
 @pytest.mark.anyio
 async def test_login_user_invalid_password(client: AsyncClient):
     """Test login with an incorrect password."""
@@ -204,14 +208,13 @@ async def test_login_user_invalid_password(client: AsyncClient):
 
     assert login_response.status_code == 401
 
-    assert login_response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert login_response.headers["content-type"].startswith("application/problem+json")
 
     data = login_response.json()
 
     assert data["status"] == 401
     assert data["detail"] == "Invalid email or password"
+
 
 @pytest.mark.anyio
 async def test_login_user_nonexistent_email(client: AsyncClient):
@@ -227,14 +230,13 @@ async def test_login_user_nonexistent_email(client: AsyncClient):
 
     assert response.status_code == 401
 
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
 
     data = response.json()
 
     assert data["status"] == 401
     assert data["detail"] == "Invalid email or password"
+
 
 @pytest.mark.anyio
 async def test_get_current_user_rejects_expired_token(client: AsyncClient):
@@ -260,14 +262,13 @@ async def test_get_current_user_rejects_expired_token(client: AsyncClient):
 
     assert response.status_code == 401
 
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
 
     data = response.json()
 
     assert data["status"] == 401
     assert data["detail"] == "Invalid authentication credentials"
+
 
 @pytest.mark.anyio
 async def test_inactive_user_cannot_login(
@@ -294,11 +295,7 @@ async def test_inactive_user_cannot_login(
     user_id = register_response.json()["id"]
 
     # Deactivate the user directly in the test database.
-    await db.execute(
-        update(User)
-        .where(User.id == user_id)
-        .values(is_active=False)
-    )
+    await db.execute(update(User).where(User.id == user_id).values(is_active=False))
 
     await db.flush()
 
@@ -313,6 +310,7 @@ async def test_inactive_user_cannot_login(
 
     assert login_response.status_code == 401
     assert login_response.json()["detail"] == "Invalid email or password"
+
 
 @pytest.mark.anyio
 async def test_inactive_user_cannot_access_protected_endpoint(
@@ -350,11 +348,7 @@ async def test_inactive_user_cannot_access_protected_endpoint(
     user_id = register_response.json()["id"]
 
     # Deactivate the account after issuing the token.
-    await db.execute(
-        update(User)
-        .where(User.id == user_id)
-        .values(is_active=False)
-    )
+    await db.execute(update(User).where(User.id == user_id).values(is_active=False))
 
     await db.flush()
 
@@ -371,6 +365,7 @@ async def test_inactive_user_cannot_access_protected_endpoint(
 
     assert data["status"] == 403
     assert data["detail"] == "Inactive user"
+
 
 @pytest.mark.anyio
 async def test_authenticated_user_can_access_profile(client: AsyncClient):
@@ -424,6 +419,7 @@ async def test_authenticated_user_can_access_profile(client: AsyncClient):
     assert data["roles"] == ["CUSTOMER"]
     assert "is_superuser" not in data
 
+
 @pytest.mark.anyio
 @pytest.mark.parametrize(
     "payload",
@@ -467,6 +463,7 @@ async def test_get_current_user_rejects_invalid_token_claims(
     assert data["status"] == 401
     assert data["detail"] == "Invalid authentication credentials"
 
+
 def test_access_token_without_expiration_is_rejected():
     """Access tokens without an expiration claim must be rejected."""
 
@@ -482,6 +479,7 @@ def test_access_token_without_expiration_is_rejected():
 
     with pytest.raises(ValueError, match="Invalid token"):
         verify_access_token(token)
+
 
 @pytest.mark.anyio
 async def test_login_upgrades_legacy_bcrypt_hash(client, db: AsyncSession):
@@ -503,9 +501,7 @@ async def test_login_upgrades_legacy_bcrypt_hash(client, db: AsyncSession):
     assert register_response.status_code == 201
 
     # Retrieve the newly registered user.
-    result = await db.execute(
-        select(User).where(User.email == payload["email"])
-    )
+    result = await db.execute(select(User).where(User.email == payload["email"]))
     user = result.scalar_one()
 
     # Simulate a password hash created by the legacy bcrypt system.
@@ -532,6 +528,7 @@ async def test_login_upgrades_legacy_bcrypt_hash(client, db: AsyncSession):
 
     assert user.hashed_password.startswith("$argon2id$")
 
+
 @pytest.mark.anyio
 @pytest.mark.parametrize(
     "password",
@@ -554,6 +551,7 @@ async def test_login_rejects_invalid_password_length(
 
     assert response.status_code == 422
     assert response.json()["status"] == 422
+
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
@@ -580,6 +578,7 @@ async def test_registration_rejects_invalid_username(
 
     assert response.status_code == 422
 
+
 @pytest.mark.anyio
 async def test_registration_strips_username_whitespace(
     client: AsyncClient,
@@ -597,6 +596,7 @@ async def test_registration_strips_username_whitespace(
     assert response.status_code == 201
     assert response.json()["username"] == "normalizeduser"
 
+
 @pytest.mark.anyio
 async def test_registration_normalizes_email(
     client: AsyncClient,
@@ -613,6 +613,7 @@ async def test_registration_normalizes_email(
 
     assert response.status_code == 201
     assert response.json()["email"] == "john@example.com"
+
 
 @pytest.mark.anyio
 async def test_login_normalizes_email(
@@ -642,6 +643,7 @@ async def test_login_normalizes_email(
 
     assert login_response.status_code == 200
     assert "access_token" in login_response.json()
+
 
 @pytest.mark.anyio
 async def test_registration_strips_full_name_whitespace(

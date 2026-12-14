@@ -8,12 +8,19 @@ from app.repositories.category_repository import CategoryRepository, category_re
 from app.schemas.category import CategoryCreate, CategoryUpdate
 from app.utils.slug import generate_slug
 
-class CategoryService:
 
-    def __init__(self, category_repository: CategoryRepository,):
+class CategoryService:
+    def __init__(
+        self,
+        category_repository: CategoryRepository,
+    ):
         self.category_repository = category_repository
 
-    async def create_category(self, db: AsyncSession, category_data: CategoryCreate,) -> Category:
+    async def create_category(
+        self,
+        db: AsyncSession,
+        category_data: CategoryCreate,
+    ) -> Category:
         """Responsibilities:
 
         Check if the name already exists.
@@ -50,7 +57,11 @@ class CategoryService:
 
         return category
 
-    async def get_category(self, db: AsyncSession, category_id: UUID,) -> Category:
+    async def get_category(
+        self,
+        db: AsyncSession,
+        category_id: UUID,
+    ) -> Category:
 
         category = await self.category_repository.get_by_id(
             db,
@@ -65,7 +76,11 @@ class CategoryService:
 
         return category
 
-    async def get_active_category(self, db: AsyncSession, category_id: UUID,) -> Category:
+    async def get_active_category(
+        self,
+        db: AsyncSession,
+        category_id: UUID,
+    ) -> Category:
 
         category = await self.get_category(db, category_id)
 
@@ -77,30 +92,42 @@ class CategoryService:
 
         return category
 
-
-    async def list_categories(self, db: AsyncSession,) -> list[Category]:
+    async def list_categories(
+        self,
+        db: AsyncSession,
+    ) -> list[Category]:
 
         return await self.category_repository.get_all(db)
 
+    async def update_category(
+        self,
+        db: AsyncSession,
+        category_id: UUID,
+        category_data: CategoryUpdate,
+    ) -> Category:
 
-    async def update_category(self, db: AsyncSession, category_id: UUID, category_data: CategoryUpdate,) -> Category:
-
-        category = await self.get_category(db, category_id,)
-        update_data = category_data.model_dump(exclude_unset=True,)
+        category = await self.get_category(
+            db,
+            category_id,
+        )
+        update_data = category_data.model_dump(
+            exclude_unset=True,
+        )
 
         if "name" in update_data:
             existing_category = await self.category_repository.get_by_name(
                 db,
                 update_data["name"],
             )
-            if (existing_category and existing_category.id != category.id):
-
+            if existing_category and existing_category.id != category.id:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="Category already exists.",
                 )
 
-            category.slug = generate_slug(update_data["name"],)
+            category.slug = generate_slug(
+                update_data["name"],
+            )
 
         for field, value in update_data.items():
             setattr(category, field, value)
@@ -118,8 +145,11 @@ class CategoryService:
 
         return category
 
-
-    async def delete_category(self, db: AsyncSession, category_id: UUID,) -> Category:
+    async def delete_category(
+        self,
+        db: AsyncSession,
+        category_id: UUID,
+    ) -> Category:
 
         category = await self.get_category(
             db,
@@ -127,7 +157,10 @@ class CategoryService:
         )
 
         try:
-            category = await self.category_repository.delete(db, category,)
+            category = await self.category_repository.delete(
+                db,
+                category,
+            )
             await db.commit()
 
         except Exception:
@@ -135,5 +168,6 @@ class CategoryService:
             raise
 
         return category
+
 
 category_service = CategoryService(category_repository)

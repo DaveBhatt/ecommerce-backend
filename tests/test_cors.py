@@ -1,6 +1,5 @@
 import pytest
 
-
 ALLOWED_ORIGIN = "http://localhost:3000"
 DISALLOWED_ORIGIN = "https://untrusted.example.com"
 
@@ -16,10 +15,8 @@ async def test_allowed_origin_receives_cors_headers(client):
     assert response.headers["access-control-allow-origin"] == ALLOWED_ORIGIN
     assert "Origin" in response.headers.get("vary", "")
 
-    exposed_headers = response.headers[
-        "access-control-expose-headers"
-    ].lower()
-    
+    exposed_headers = response.headers["access-control-expose-headers"].lower()
+
     assert "retry-after" in exposed_headers
 
 

@@ -93,9 +93,7 @@ async def test_concurrent_stock_decrements_prevent_overselling(test_engine):
 
         async with session_factory() as verification_session:
             result = await verification_session.execute(
-                select(Product.stock_quantity).where(
-                    Product.id == product_id
-                )
+                select(Product.stock_quantity).where(Product.id == product_id)
             )
 
             final_stock = result.scalar_one()

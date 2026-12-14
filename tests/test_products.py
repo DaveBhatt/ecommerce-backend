@@ -1,6 +1,8 @@
 from uuid import uuid4
+
 import pytest
 from httpx import AsyncClient
+
 
 @pytest.mark.anyio
 async def test_create_product_success(
@@ -40,6 +42,7 @@ async def test_create_product_success(
     assert "created_at" in data
     assert "updated_at" in data
 
+
 @pytest.mark.anyio
 async def test_create_product_requires_authentication(
     client: AsyncClient,
@@ -63,14 +66,13 @@ async def test_create_product_requires_authentication(
 
     assert response.status_code == 401
 
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
 
     data = response.json()
 
     assert data["status"] == 401
     assert data["title"] == "Unauthorized"
+
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
@@ -182,6 +184,7 @@ async def test_create_product_validation_errors(
 
     assert response.status_code == 422
 
+
 @pytest.mark.anyio
 async def test_create_product_with_nonexistent_category(
     admin_client: AsyncClient,
@@ -189,9 +192,7 @@ async def test_create_product_with_nonexistent_category(
     """Product creation should fail when the category does not exist."""
 
     # Use a valid UUID that does not belong to an existing category.
-    nonexistent_category_id = (
-        "00000000-0000-0000-0000-000000000001"
-    )
+    nonexistent_category_id = "00000000-0000-0000-0000-000000000001"
 
     product_payload = {
         "name": "Product Without Category",
@@ -209,15 +210,14 @@ async def test_create_product_with_nonexistent_category(
 
     assert response.status_code == 404
 
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
 
     data = response.json()
 
     assert data["status"] == 404
     assert data["title"] == "Not Found"
     assert data["detail"] == "Category not found."
+
 
 @pytest.mark.anyio
 async def test_create_product_with_duplicate_sku(
@@ -269,6 +269,7 @@ async def test_create_product_with_duplicate_sku(
     assert data["status"] == 400
     assert data["title"] == "Bad Request"
     assert data["detail"] == "SKU already exists."
+
 
 @pytest.mark.anyio
 async def test_list_products_pagination(
@@ -335,15 +336,12 @@ async def test_list_products_pagination(
     assert second_data["pages"] == 2
 
     # Verify that both pages contain different products.
-    first_ids = {
-        product["id"] for product in first_data["items"]
-    }
+    first_ids = {product["id"] for product in first_data["items"]}
 
-    second_ids = {
-        product["id"] for product in second_data["items"]
-    }
+    second_ids = {product["id"] for product in second_data["items"]}
 
     assert first_ids.isdisjoint(second_ids)
+
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
@@ -368,14 +366,13 @@ async def test_list_products_invalid_pagination(
 
     assert response.status_code == 422
 
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
 
     data = response.json()
 
     assert data["status"] == 422
     assert data["title"] == "Unprocessable Content"
+
 
 @pytest.mark.anyio
 async def test_list_products_with_category_and_price_filters(
@@ -425,10 +422,7 @@ async def test_list_products_with_category_and_price_filters(
     data = response.json()
 
     assert data["total"] == 3
-    assert all(
-        product["category_id"] == category_id
-        for product in data["items"]
-    )
+    assert all(product["category_id"] == category_id for product in data["items"])
 
     # Filter by minimum price.
     response = await client.get(
@@ -440,10 +434,7 @@ async def test_list_products_with_category_and_price_filters(
     data = response.json()
 
     assert data["total"] == 2
-    assert all(
-        float(product["price"]) >= 500
-        for product in data["items"]
-    )
+    assert all(float(product["price"]) >= 500 for product in data["items"])
 
     # Filter by maximum price.
     response = await client.get(
@@ -455,10 +446,7 @@ async def test_list_products_with_category_and_price_filters(
     data = response.json()
 
     assert data["total"] == 2
-    assert all(
-        float(product["price"]) <= 500
-        for product in data["items"]
-    )
+    assert all(float(product["price"]) <= 500 for product in data["items"])
 
     # Combine category and price filters.
     response = await client.get(
@@ -475,6 +463,7 @@ async def test_list_products_with_category_and_price_filters(
 
     assert data["total"] == 1
     assert data["items"][0]["name"] == "Midrange Product"
+
 
 @pytest.mark.anyio
 async def test_list_products_search(
@@ -535,10 +524,7 @@ async def test_list_products_search(
 
     assert data["total"] == 2
 
-    matching_names = {
-        product["name"]
-        for product in data["items"]
-    }
+    matching_names = {product["name"] for product in data["items"]}
 
     assert matching_names == {
         "Wireless Mechanical Keyboard",
@@ -556,6 +542,7 @@ async def test_list_products_search(
 
     assert data["total"] == 0
     assert data["items"] == []
+
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
@@ -644,14 +631,10 @@ async def test_list_products_sorting(
 
     assert data["total"] == 3
 
-    actual_names = [
-        product["name"] for product in data["items"]
-    ]
+    actual_names = [product["name"] for product in data["items"]]
 
     if sort in {"created_at", "-created_at"}:
-        timestamps = [
-            product["created_at"] for product in data["items"]
-        ]
+        timestamps = [product["created_at"] for product in data["items"]]
 
         assert timestamps == sorted(
             timestamps,
@@ -660,6 +643,7 @@ async def test_list_products_sorting(
 
     else:
         assert actual_names == expected_names
+
 
 @pytest.mark.anyio
 async def test_get_product_by_id_success(
@@ -685,9 +669,7 @@ async def test_get_product_by_id_success(
     product_id = created_product["id"]
 
     # Retrieve without authentication.
-    response = await client.get(
-        f"/api/v1/products/{product_id}"
-    )
+    response = await client.get(f"/api/v1/products/{product_id}")
 
     assert response.status_code == 200
 
@@ -699,21 +681,18 @@ async def test_get_product_by_id_success(
     assert data["price"] == "750.00"
     assert data["stock_quantity"] == 15
 
+
 @pytest.mark.anyio
 async def test_get_product_by_id_not_found(
     client: AsyncClient,
 ):
     product_id = uuid4()
 
-    response = await client.get(
-        f"/api/v1/products/{product_id}"
-    )
+    response = await client.get(f"/api/v1/products/{product_id}")
 
     assert response.status_code == 404
 
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
 
     data = response.json()
 
@@ -721,24 +700,22 @@ async def test_get_product_by_id_not_found(
     assert data["title"] == "Not Found"
     assert data["detail"] == "Product not found."
 
+
 @pytest.mark.anyio
 async def test_get_product_by_invalid_uuid(
     client: AsyncClient,
 ):
-    response = await client.get(
-        "/api/v1/products/not-a-valid-uuid"
-    )
+    response = await client.get("/api/v1/products/not-a-valid-uuid")
 
     assert response.status_code == 422
 
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
 
     data = response.json()
 
     assert data["status"] == 422
     assert data["title"] == "Unprocessable Content"
+
 
 @pytest.mark.anyio
 async def test_update_product_success(
@@ -788,13 +765,12 @@ async def test_update_product_success(
     assert updated_product["category_id"] == test_category["id"]
 
     # Retrieve again to verify persistence.
-    retrieve_response = await admin_client.get(
-        f"/api/v1/products/{product_id}"
-    )
+    retrieve_response = await admin_client.get(f"/api/v1/products/{product_id}")
 
     assert retrieve_response.status_code == 200
     assert retrieve_response.json()["name"] == "Updated Product"
     assert retrieve_response.json()["price"] == "750.00"
+
 
 @pytest.mark.anyio
 async def test_update_product_requires_authentication(
@@ -809,9 +785,8 @@ async def test_update_product_requires_authentication(
     )
 
     assert response.status_code == 401
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
+
 
 @pytest.mark.anyio
 async def test_update_product_with_duplicate_sku(
@@ -868,6 +843,7 @@ async def test_update_product_with_duplicate_sku(
     assert retrieve_response.status_code == 200
     assert retrieve_response.json()["sku"] == "FIRST-SKU-001"
 
+
 @pytest.mark.anyio
 async def test_update_product_with_same_sku(
     admin_client: AsyncClient,
@@ -903,6 +879,7 @@ async def test_update_product_with_same_sku(
 
     assert updated_product["sku"] == "SAME-SKU-001"
     assert updated_product["price"] == "650.00"
+
 
 @pytest.mark.anyio
 async def test_update_product_with_nonexistent_category(
@@ -944,12 +921,11 @@ async def test_update_product_with_nonexistent_category(
     assert error["detail"] == "Category not found."
 
     # Verify that the original category was not changed.
-    get_response = await admin_client.get(
-        f"/api/v1/products/{product['id']}"
-    )
+    get_response = await admin_client.get(f"/api/v1/products/{product['id']}")
 
     assert get_response.status_code == 200
     assert get_response.json()["category_id"] == test_category["id"]
+
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
@@ -1013,6 +989,7 @@ async def test_update_product_validation_errors(
     error = update_response.json()
     assert error["title"] == "Unprocessable Content"
 
+
 @pytest.mark.anyio
 async def test_update_product_not_found(
     admin_client: AsyncClient,
@@ -1025,13 +1002,12 @@ async def test_update_product_not_found(
     )
 
     assert response.status_code == 404
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
 
     error = response.json()
     assert error["title"] == "Not Found"
     assert error["detail"] == "Product not found."
+
 
 @pytest.mark.anyio
 async def test_update_product_with_invalid_uuid(
@@ -1043,12 +1019,11 @@ async def test_update_product_with_invalid_uuid(
     )
 
     assert response.status_code == 422
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
 
     error = response.json()
     assert error["title"] == "Unprocessable Content"
+
 
 @pytest.mark.anyio
 async def test_delete_product_success(
@@ -1071,9 +1046,7 @@ async def test_delete_product_success(
     product = create_response.json()
 
     # Delete the product.
-    delete_response = await admin_client.delete(
-        f"/api/v1/products/{product['id']}"
-    )
+    delete_response = await admin_client.delete(f"/api/v1/products/{product['id']}")
 
     assert delete_response.status_code == 200
 
@@ -1083,50 +1056,41 @@ async def test_delete_product_success(
     assert deleted_product["is_active"] is False
 
     # Verify that the product is no longer in the active catalog.
-    list_response = await admin_client.get(
-        "/api/v1/products"
-    )
+    list_response = await admin_client.get("/api/v1/products")
 
     assert list_response.status_code == 200
 
-    product_ids = [
-        item["id"] for item in list_response.json()["items"]
-    ]
+    product_ids = [item["id"] for item in list_response.json()["items"]]
 
     assert product["id"] not in product_ids
+
 
 @pytest.mark.anyio
 async def test_delete_product_requires_authentication(
     client: AsyncClient,
 ):
-    response = await client.delete(
-        f"/api/v1/products/{uuid4()}"
-    )
+    response = await client.delete(f"/api/v1/products/{uuid4()}")
 
     assert response.status_code == 401
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
 
     error = response.json()
     assert error["title"] == "Unauthorized"
+
 
 @pytest.mark.anyio
 async def test_delete_product_not_found(
     admin_client: AsyncClient,
 ):
-    response = await admin_client.delete(
-        f"/api/v1/products/{uuid4()}"
-    )
+    response = await admin_client.delete(f"/api/v1/products/{uuid4()}")
 
     assert response.status_code == 404
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
 
     error = response.json()
     assert error["title"] == "Not Found"
     assert error["detail"] == "Product not found."
+
 
 @pytest.mark.anyio
 async def test_delete_product_is_idempotent(
@@ -1151,18 +1115,15 @@ async def test_delete_product_is_idempotent(
     product_id = create_response.json()["id"]
 
     # First deletion
-    first_delete = await admin_client.delete(
-        f"/api/v1/products/{product_id}"
-    )
+    first_delete = await admin_client.delete(f"/api/v1/products/{product_id}")
     assert first_delete.status_code == 200
     assert first_delete.json()["is_active"] is False
 
     # Second deletion
-    second_delete = await admin_client.delete(
-        f"/api/v1/products/{product_id}"
-    )
+    second_delete = await admin_client.delete(f"/api/v1/products/{product_id}")
     assert second_delete.status_code == 200
     assert second_delete.json()["is_active"] is False
+
 
 @pytest.mark.anyio
 async def test_get_soft_deleted_product(
@@ -1188,27 +1149,22 @@ async def test_get_soft_deleted_product(
     product_id = create_response.json()["id"]
 
     # Soft-delete the product.
-    delete_response = await admin_client.delete(
-        f"/api/v1/products/{product_id}"
-    )
+    delete_response = await admin_client.delete(f"/api/v1/products/{product_id}")
     assert delete_response.status_code == 200
     assert delete_response.json()["is_active"] is False
 
     # Attempt to retrieve the deleted product.
-    get_response = await client.get(
-        f"/api/v1/products/{product_id}"
-    )
+    get_response = await client.get(f"/api/v1/products/{product_id}")
 
     # Current implementation still exposes the inactive product.
     assert get_response.status_code == 404
 
-    assert get_response.headers["Content-type"].startswith(
-        "application/problem+json"
-    )
+    assert get_response.headers["Content-type"].startswith("application/problem+json")
 
     error = get_response.json()
     assert error["title"] == "Not Found"
     assert error["detail"] == "Product not found."
+
 
 @pytest.mark.anyio
 async def test_customer_cannot_create_product(
@@ -1256,6 +1212,7 @@ async def test_customer_cannot_delete_product(
     assert response.status_code == 403
     assert response.headers["content-type"].startswith("application/problem+json")
 
+
 @pytest.mark.anyio
 @pytest.mark.parametrize(
     "payload",
@@ -1293,9 +1250,8 @@ async def test_update_product_rejects_null_non_nullable_fields(
     )
 
     assert response.status_code == 422
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
+
 
 @pytest.mark.anyio
 async def test_update_product_can_clear_description(

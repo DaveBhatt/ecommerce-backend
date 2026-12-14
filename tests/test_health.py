@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy.exc import OperationalError
 
 import app.main as main_module
 
@@ -61,7 +62,11 @@ async def test_health_returns_unhealthy_when_database_is_disconnected(
 ):
     class MockConnectionContext:
         async def __aenter__(self):
-            raise ConnectionError("Database connection failed.")
+            raise OperationalError(
+                "SELECT 1",
+                {},
+                ConnectionError("Database connection failed."),
+            )
 
         async def __aexit__(self, exc_type, exc_value, traceback):
             return False

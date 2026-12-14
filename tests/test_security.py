@@ -1,5 +1,3 @@
-import pytest
-
 from pwdlib.hashers.bcrypt import BcryptHasher
 
 from app.core.security import (

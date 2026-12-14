@@ -15,10 +15,7 @@ def require_role(role_name: str) -> Callable:
         current_user: User = Depends(get_current_user),
     ) -> User:
 
-        assigned_roles = {
-            user_role.role.name
-            for user_role in current_user.user_roles
-        }
+        assigned_roles = {user_role.role.name for user_role in current_user.user_roles}
 
         if role_name not in assigned_roles:
             raise HTTPException(

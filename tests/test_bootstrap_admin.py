@@ -15,11 +15,7 @@ async def test_bootstrap_admin_success(
     db: AsyncSession,
     registered_user: dict,
 ):
-    user = await db.scalar(
-        select(User).where(
-            User.email == registered_user["email"]
-        )
-    )
+    user = await db.scalar(select(User).where(User.email == registered_user["email"]))
 
     assert user is not None
 
@@ -27,9 +23,7 @@ async def test_bootstrap_admin_success(
 
     assert result == "ADMIN role assigned successfully."
 
-    admin_role = await db.scalar(
-        select(Role).where(Role.name == "ADMIN")
-    )
+    admin_role = await db.scalar(select(Role).where(Role.name == "ADMIN"))
 
     assert admin_role is not None
 
@@ -56,15 +50,11 @@ async def test_bootstrap_admin_is_idempotent(
     assert first_result == "ADMIN role assigned successfully."
     assert second_result == "This user already has the ADMIN role."
 
-    user = await db.scalar(
-        select(User).where(User.email == email)
-    )
+    user = await db.scalar(select(User).where(User.email == email))
 
     assert user is not None
 
-    admin_role = await db.scalar(
-        select(Role).where(Role.name == "ADMIN")
-    )
+    admin_role = await db.scalar(select(Role).where(Role.name == "ADMIN"))
 
     assert admin_role is not None
 
@@ -83,11 +73,7 @@ async def test_bootstrap_admin_rejects_inactive_user(
     db: AsyncSession,
     registered_user: dict,
 ):
-    user = await db.scalar(
-        select(User).where(
-            User.email == registered_user["email"]
-        )
-    )
+    user = await db.scalar(select(User).where(User.email == registered_user["email"]))
 
     assert user is not None
 
@@ -117,9 +103,7 @@ async def test_bootstrap_admin_rejects_missing_admin_role(
     db: AsyncSession,
     registered_user: dict,
 ):
-    admin_role = await db.scalar(
-        select(Role).where(Role.name == "ADMIN")
-    )
+    admin_role = await db.scalar(select(Role).where(Role.name == "ADMIN"))
 
     assert admin_role is not None
 
@@ -135,18 +119,16 @@ async def test_bootstrap_admin_rejects_missing_admin_role(
             registered_user["email"],
         )
 
+
 # Database Validation Tests
 def test_validate_target_database_success(monkeypatch):
     monkeypatch.setattr(
         "scripts.bootstrap_admin.settings",
         SimpleNamespace(
-            DATABASE_URL=(
-                "postgresql+asyncpg://user:password@localhost/ecommerce_db"
-            ),
+            DATABASE_URL=("postgresql+asyncpg://user:password@localhost/ecommerce_db"),
             POSTGRES_DB="ecommerce_db",
             TEST_DATABASE_URL=(
-                "postgresql+asyncpg://user:password@localhost/"
-                "ecommerce_test_db"
+                "postgresql+asyncpg://user:password@localhost/ecommerce_test_db"
             ),
         ),
     )
@@ -162,9 +144,7 @@ def test_validate_target_database_rejects_database_mismatch(
     monkeypatch.setattr(
         "scripts.bootstrap_admin.settings",
         SimpleNamespace(
-            DATABASE_URL=(
-                "postgresql+asyncpg://user:password@localhost/wrong_db"
-            ),
+            DATABASE_URL=("postgresql+asyncpg://user:password@localhost/wrong_db"),
             POSTGRES_DB="ecommerce_db",
             TEST_DATABASE_URL=None,
         ),
@@ -184,13 +164,11 @@ def test_validate_target_database_rejects_test_database(
         "scripts.bootstrap_admin.settings",
         SimpleNamespace(
             DATABASE_URL=(
-                "postgresql+asyncpg://user:password@localhost/"
-                "ecommerce_test_db"
+                "postgresql+asyncpg://user:password@localhost/ecommerce_test_db"
             ),
             POSTGRES_DB="ecommerce_test_db",
             TEST_DATABASE_URL=(
-                "postgresql+asyncpg://user:password@localhost/"
-                "ecommerce_test_db"
+                "postgresql+asyncpg://user:password@localhost/ecommerce_test_db"
             ),
         ),
     )
@@ -209,8 +187,7 @@ def test_validate_target_database_rejects_test_name(
         "scripts.bootstrap_admin.settings",
         SimpleNamespace(
             DATABASE_URL=(
-                "postgresql+asyncpg://user:password@localhost/"
-                "ecommerce_test_archive"
+                "postgresql+asyncpg://user:password@localhost/ecommerce_test_archive"
             ),
             POSTGRES_DB="ecommerce_test_archive",
             TEST_DATABASE_URL=None,
@@ -230,9 +207,7 @@ def test_validate_target_database_rejects_missing_database_name(
     monkeypatch.setattr(
         "scripts.bootstrap_admin.settings",
         SimpleNamespace(
-            DATABASE_URL=(
-                "postgresql+asyncpg://user:password@localhost"
-            ),
+            DATABASE_URL=("postgresql+asyncpg://user:password@localhost"),
             POSTGRES_DB="ecommerce_db",
             TEST_DATABASE_URL=None,
         ),

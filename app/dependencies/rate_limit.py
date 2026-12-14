@@ -7,14 +7,14 @@ from app.services.rate_limit_service import check_rate_limit
 
 
 def rate_limit(
-        *,
-        scope: str,
-        limit: int,
-        window_seconds: int,
+    *,
+    scope: str,
+    limit: int,
+    window_seconds: int,
 ):
     """
     Create a reusable asychronous rate-limit dependency.
-    
+
     Each dependency uses the client's IP address and a distinct
     scope to maintain an independent rate-limit counter.
     """
@@ -23,14 +23,12 @@ def rate_limit(
         raise ValueError("Rate-limit scope cannot be empty.")
 
     async def enforce_rate_limit(
-            request: Request,
-            redis: Redis = Depends(get_redis),
+        request: Request,
+        redis: Redis = Depends(get_redis),
     ) -> None:
 
         if request.client is None:
-            raise RuntimeError(
-                "Unable to determine the client IP address."
-            )
+            raise RuntimeError("Unable to determine the client IP address.")
 
         identifier = request.client.host
 

@@ -1,24 +1,20 @@
 from decimal import Decimal
-from uuid import UUID
-from uuid import uuid4
-
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import func, select
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from types import SimpleNamespace
-from unittest.mock import AsyncMock
-
-from app.models.product import Product
+from app.exceptions.order import InvalidOrderStatusTransitionError, OrderNotFoundError
+from app.exceptions.product import ProductInactiveError, ProductNotFoundError
 from app.models.order import Order, OrderStatus
 from app.models.order_item import OrderItem
-from app.services.order_service import order_service
-
-from app.exceptions.product import ProductNotFoundError, ProductInactiveError
-from app.exceptions.order import InvalidOrderStatusTransitionError, OrderNotFoundError
+from app.models.product import Product
 from app.schemas.order import CreateOrderRequest
+from app.services.order_service import order_service
 
 
 @pytest.mark.anyio
@@ -75,12 +71,11 @@ async def test_create_order_success(
     assert product.stock_quantity == 48
 
     # Assert: checkout cleared the cart
-    cart_post_checkout = await authenticated_client.get(
-        "api/v1/cart"
-    )
+    cart_post_checkout = await authenticated_client.get("api/v1/cart")
 
     assert cart_post_checkout.status_code == 200
     assert cart_post_checkout.json()["items"] == []
+
 
 @pytest.mark.anyio
 async def test_create_order_with_insufficient_stock(
@@ -121,26 +116,20 @@ async def test_create_order_with_insufficient_stock(
     # Assert: checkout is rejected
     assert order_response.status_code == 400
 
-    assert order_response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert order_response.headers["content-type"].startswith("application/problem+json")
 
     assert order_response.json()["code"] == "INSUFFICIENT_STOCK"
     assert order_response.json()["detail"] == "Insufficient stock available."
 
     # Assert: cart remains unchanged
-    cart_post_failure = await authenticated_client.get(
-        "/api/v1/cart"
-    )
+    cart_post_failure = await authenticated_client.get("/api/v1/cart")
 
     assert cart_post_failure.status_code == 200
     assert len(cart_post_failure.json()["items"]) == 1
     assert cart_post_failure.json()["items"][0]["quantity"] == 5
 
     # Assert: failed checkout did not create an order.
-    result = await db.execute(
-        select(func.count()).select_from(Order)
-    )
+    result = await db.execute(select(func.count()).select_from(Order))
 
     assert result.scalar_one() == 0
 
@@ -149,6 +138,7 @@ async def test_create_order_with_insufficient_stock(
 
     assert product is not None
     assert product.stock_quantity == 3
+
 
 @pytest.mark.anyio
 async def test_create_order_rolls_back_on_failure(
@@ -199,16 +189,12 @@ async def test_create_order_rolls_back_on_failure(
         )
 
     # Assert: no order was persisted
-    order_count = await db.scalar(
-        select(func.count()).select_from(Order)
-    )
+    order_count = await db.scalar(select(func.count()).select_from(Order))
 
     assert order_count == 0
 
     # Assert: no order items were persisted
-    order_item_count = await db.scalar(
-        select(func.count()).select_from(OrderItem)
-    )
+    order_item_count = await db.scalar(select(func.count()).select_from(OrderItem))
 
     assert order_item_count == 0
 
@@ -222,13 +208,12 @@ async def test_create_order_rolls_back_on_failure(
     assert product.stock_quantity == 50
 
     # Assert: cart contents were preserved
-    cart_post_failure = await authenticated_client.get(
-        "/api/v1/cart"
-    )
+    cart_post_failure = await authenticated_client.get("/api/v1/cart")
 
     assert cart_post_failure.status_code == 200
     assert len(cart_post_failure.json()["items"]) == 1
     assert cart_post_failure.json()["items"][0]["quantity"] == 2
+
 
 @pytest.mark.anyio
 async def test_get_order_by_id_success(
@@ -258,9 +243,7 @@ async def test_get_order_by_id_success(
     order_id = created_order["id"]
 
     # Act: retrieve the order using its ID
-    response = await authenticated_client.get(
-        f"/api/v1/orders/{order_id}"
-    )
+    response = await authenticated_client.get(f"/api/v1/orders/{order_id}")
 
     # Assert: successful retreival
     assert response.status_code == 200
@@ -269,7 +252,9 @@ async def test_get_order_by_id_success(
 
     assert retrieved_order["id"] == order_id
     assert retrieved_order["status"] == "PENDING"
-    assert retrieved_order["shipping_address"] == ("457 Jane Street, Dehradun, Uttarakhand")
+    assert retrieved_order["shipping_address"] == (
+        "457 Jane Street, Dehradun, Uttarakhand"
+    )
 
     # Verify order items
     assert len(retrieved_order["items"]) == 1
@@ -280,6 +265,7 @@ async def test_get_order_by_id_success(
     assert item["quantity"] == 2
     assert float(item["unit_price"]) == 799.00
     assert float(item["subtotal"]) == 1598.00
+
 
 @pytest.mark.anyio
 async def test_get_order_by_id_forbidden_for_another_user(
@@ -334,9 +320,7 @@ async def test_get_order_by_id_forbidden_for_another_user(
     assert login_response.status_code == 200
 
     second_user_headers = {
-        "Authorization": (
-            f"Bearer {login_response.json()["access_token"]}"
-        ),
+        "Authorization": (f"Bearer {login_response.json()['access_token']}"),
     }
 
     # Act: attempt to retrieve the first user's order.
@@ -348,6 +332,7 @@ async def test_get_order_by_id_forbidden_for_another_user(
     # Assert: access is denied.
     assert response.status_code == 404
 
+
 @pytest.mark.anyio
 async def test_get_order_by_id_not_found(
     authenticated_client: AsyncClient,
@@ -355,20 +340,17 @@ async def test_get_order_by_id_not_found(
     # Generate an order ID that does not exist.
     order_id = uuid4()
 
-    response = await authenticated_client.get(
-        f"/api/v1/orders/{order_id}"
-    )
+    response = await authenticated_client.get(f"/api/v1/orders/{order_id}")
 
     assert response.status_code == 404
 
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
 
     data = response.json()
 
     assert data["status"] == 404
     assert data["title"] == "Not Found"
+
 
 @pytest.mark.anyio
 async def test_get_orders_pagination(
@@ -413,10 +395,10 @@ async def test_get_orders_pagination(
     assert data["size"] == 2
     assert data["pages"] == 2
 
+
 @pytest.mark.anyio
 async def test_cancel_order_restores_inventory(
-    authenticated_client: AsyncClient,
-    test_product: dict
+    authenticated_client: AsyncClient, test_product: dict
 ):
     # Add two units of test_product to cart.
     cart_response = await authenticated_client.post(
@@ -443,7 +425,9 @@ async def test_cancel_order_restores_inventory(
     product_response = await authenticated_client.get(
         f"/api/v1/products/{test_product['id']}"
     )
-    assert product_response.json()["stock_quantity"] == test_product["stock_quantity"] - 2
+    assert (
+        product_response.json()["stock_quantity"] == test_product["stock_quantity"] - 2
+    )
 
     # Cancel the order.
     cancellation_response = await authenticated_client.post(
@@ -461,6 +445,7 @@ async def test_cancel_order_restores_inventory(
         f"/api/v1/products/{test_product['id']}"
     )
     assert product_response.json()["stock_quantity"] == test_product["stock_quantity"]
+
 
 @pytest.mark.anyio
 async def test_cancel_order_twice_does_not_restore_inventory_twice(
@@ -514,6 +499,7 @@ async def test_cancel_order_twice_does_not_restore_inventory_twice(
     )
 
     assert product_response.json()["stock_quantity"] == restored_stock
+
 
 @pytest.mark.anyio
 async def test_cancel_order_forbidden_for_another_user(
@@ -579,9 +565,7 @@ async def test_cancel_order_forbidden_for_another_user(
     assert cancellation_response.status_code == 404
 
     # Verify the order still belongs to User A and remains pending.
-    order_check = await authenticated_client.get(
-        f"/api/v1/orders/{order['id']}"
-    )
+    order_check = await authenticated_client.get(f"/api/v1/orders/{order['id']}")
     assert order_check.status_code == 200
     assert order_check.json()["status"] == "PENDING"
 
@@ -590,9 +574,9 @@ async def test_cancel_order_forbidden_for_another_user(
         f"/api/v1/products/{test_product['id']}"
     )
     assert (
-        product_response.json()["stock_quantity"]
-        == test_product["stock_quantity"] - 2
+        product_response.json()["stock_quantity"] == test_product["stock_quantity"] - 2
     )
+
 
 @pytest.mark.anyio
 async def test_create_order_without_cart(
@@ -606,10 +590,9 @@ async def test_create_order_without_cart(
     )
 
     assert response.status_code == 404
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
     assert response.json()["status"] == 404
+
 
 @pytest.mark.anyio
 async def test_create_order_with_empty_cart(
@@ -652,10 +635,9 @@ async def test_create_order_with_empty_cart(
     )
 
     assert response.status_code == 400
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
     assert response.json()["status"] == 400
+
 
 @pytest.mark.anyio
 async def test_create_order_with_missing_product(
@@ -699,6 +681,7 @@ async def test_create_order_with_missing_product(
         db=db,
         user_id=user_id,
     )
+
 
 @pytest.mark.anyio
 async def test_create_order_with_inactive_product(
@@ -745,6 +728,7 @@ async def test_create_order_with_inactive_product(
         db=db,
         user_id=user_id,
     )
+
 
 @pytest.mark.anyio
 async def test_update_order_status_success(
@@ -794,6 +778,7 @@ async def test_update_order_status_success(
 
     mock_commit.assert_awaited_once()
 
+
 @pytest.mark.anyio
 async def test_update_order_status_invalid_transition(
     db: AsyncSession,
@@ -835,6 +820,7 @@ async def test_update_order_status_invalid_transition(
     assert order.status == OrderStatus.PENDING
     mock_commit.assert_not_awaited()
 
+
 @pytest.mark.anyio
 async def test_update_order_status_not_found(
     db: AsyncSession,
@@ -866,6 +852,7 @@ async def test_update_order_status_not_found(
     )
 
     mock_commit.assert_not_awaited()
+
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
@@ -913,6 +900,7 @@ async def test_update_terminal_order_status(
 
     assert order.status == current_status
     mock_commit.assert_not_awaited()
+
 
 @pytest.mark.anyio
 async def test_create_order_fails_when_created_order_cannot_be_reloaded(
@@ -993,6 +981,7 @@ async def test_create_order_fails_when_created_order_cannot_be_reloaded(
     mock_commit.assert_not_awaited()
     mock_rollback.assert_awaited_once()
 
+
 @pytest.mark.anyio
 async def test_cancel_order_rolls_back_when_commit_fails(
     db: AsyncSession,
@@ -1023,9 +1012,7 @@ async def test_cancel_order_rolls_back_when_commit_fails(
     mock_get_order = AsyncMock(return_value=order)
     mock_cancel_order = AsyncMock(return_value=True)
     mock_increment_stock = AsyncMock(return_value=True)
-    mock_commit = AsyncMock(
-        side_effect=RuntimeError("Database commit failed")
-    )
+    mock_commit = AsyncMock(side_effect=RuntimeError("Database commit failed"))
     mock_rollback = AsyncMock()
 
     monkeypatch.setattr(
@@ -1058,6 +1045,7 @@ async def test_cancel_order_rolls_back_when_commit_fails(
     mock_commit.assert_awaited_once()
     mock_rollback.assert_awaited_once()
 
+
 # Tesing Admin only order endpoints
 async def create_test_order(
     client: AsyncClient,
@@ -1086,6 +1074,7 @@ async def create_test_order(
 
     return order_response.json()
 
+
 @pytest.mark.anyio
 async def test_admin_can_update_order_status(
     admin_client: AsyncClient,
@@ -1105,6 +1094,7 @@ async def test_admin_can_update_order_status(
     assert response.json()["status"] == "PAID"
     assert response.json()["id"] == order["id"]
 
+
 @pytest.mark.anyio
 async def test_customer_cannot_update_order_status(
     authenticated_client: AsyncClient,
@@ -1122,9 +1112,8 @@ async def test_customer_cannot_update_order_status(
 
     assert response.status_code == 403
 
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
+
 
 @pytest.mark.anyio
 async def test_anonymous_user_cannot_update_order_status(
@@ -1144,6 +1133,7 @@ async def test_anonymous_user_cannot_update_order_status(
 
     assert response.status_code == 401
 
+
 @pytest.mark.anyio
 async def test_admin_cannot_skip_order_status_transition(
     admin_client: AsyncClient,
@@ -1161,13 +1151,10 @@ async def test_admin_cannot_skip_order_status_transition(
 
     assert response.status_code == 400
 
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
 
-    assert response.json()["code"] == (
-        "INVALID_ORDER_STATUS_TRANSITION"
-    )
+    assert response.json()["code"] == ("INVALID_ORDER_STATUS_TRANSITION")
+
 
 @pytest.mark.anyio
 async def test_admin_cannot_cancel_order_through_status_endpoint(
@@ -1185,6 +1172,7 @@ async def test_admin_cannot_cancel_order_through_status_endpoint(
     )
 
     assert response.status_code == 422
+
 
 @pytest.mark.anyio
 async def test_admin_can_list_orders_across_customers(
@@ -1216,13 +1204,11 @@ async def test_admin_can_list_orders_across_customers(
     assert data["total"] == 2
     assert len(data["items"]) == 2
 
-    returned_order_ids = {
-        order["id"]
-        for order in data["items"]
-    }
+    returned_order_ids = {order["id"] for order in data["items"]}
 
     assert customer_order["id"] in returned_order_ids
     assert admin_order["id"] in returned_order_ids
+
 
 @pytest.mark.anyio
 async def test_customer_cannot_list_all_orders(
@@ -1234,9 +1220,7 @@ async def test_customer_cannot_list_all_orders(
 
     assert response.status_code == 403
 
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
 
 
 @pytest.mark.anyio
@@ -1248,6 +1232,7 @@ async def test_anonymous_user_cannot_list_all_orders(
     )
 
     assert response.status_code == 401
+
 
 @pytest.mark.anyio
 async def test_admin_can_filter_orders_by_status(
@@ -1291,10 +1276,8 @@ async def test_admin_can_filter_orders_by_status(
     assert data["items"][0]["id"] == paid_order["id"]
     assert data["items"][0]["status"] == "PAID"
 
-    assert pending_order["id"] not in {
-        order["id"]
-        for order in data["items"]
-    }
+    assert pending_order["id"] not in {order["id"] for order in data["items"]}
+
 
 @pytest.mark.anyio
 async def test_admin_order_listing_pagination(

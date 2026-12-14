@@ -2,7 +2,6 @@ import hashlib
 
 from redis.asyncio import Redis
 
-
 SLIDING_WINDOW_SCRIPT = """
 local base_key = KEYS[1]
 local limit = tonumber(ARGV[1])
@@ -102,13 +101,9 @@ async def check_rate_limit(
         (allowed, estimated_requests, window_reset_after, retry_after)
     """
 
-    if (
-        isinstance(limit, bool)
-        or not isinstance(limit, int)
-        or limit <= 0
-    ):
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
         raise ValueError("Limit must be a positive integer.")
-    
+
     if (
         isinstance(window_seconds, bool)
         or not isinstance(window_seconds, int)
@@ -116,9 +111,7 @@ async def check_rate_limit(
     ):
         raise ValueError("Window must be a positive integer.")
 
-    identifier_hash = hashlib.sha256(
-        identifier.encode("utf-8")
-    ).hexdigest()
+    identifier_hash = hashlib.sha256(identifier.encode("utf-8")).hexdigest()
 
     base_key = f"rate_limit:{scope}:{identifier_hash}"
 

@@ -1,8 +1,9 @@
 from typing import Generic, TypeVar
-from pydantic import BaseModel, Field, ConfigDict
 
+from pydantic import BaseModel, ConfigDict, Field
 
 T = TypeVar("T")
+
 
 class PaginationParams(BaseModel):
     page: int = Field(
@@ -19,21 +20,12 @@ class PaginationParams(BaseModel):
         examples=[10],
     )
 
+
 class PaginatedResponse(BaseModel, Generic[T]):
     model_config = ConfigDict(from_attributes=True)
 
-    items: list[T] = Field(
-        description="Items returned for the current page."
-    )
-    total: int = Field(
-        description="Total number of matching items."
-    )
-    page: int = Field(
-        description="Current page number."
-    )
-    size: int = Field(
-        description="Maximum number of items per page."
-    )
-    pages: int = Field(
-        description="Total number of available pages."
-    )
+    items: list[T] = Field(description="Items returned for the current page.")
+    total: int = Field(description="Total number of matching items.")
+    page: int = Field(description="Current page number.")
+    size: int = Field(description="Maximum number of items per page.")
+    pages: int = Field(description="Total number of available pages.")

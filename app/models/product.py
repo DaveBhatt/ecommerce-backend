@@ -1,17 +1,25 @@
-import uuid
 import decimal
+import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint
-from sqlalchemy import Boolean, String, Text, Numeric, Integer, ForeignKey
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
-from app.models.base import UUIDMixin, TimestampMixin
+from app.models.base import TimestampMixin, UUIDMixin
 
 if TYPE_CHECKING:
     from app.models.category import Category
     from app.models.order_item import OrderItem
+
 
 class Product(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "products"
@@ -59,7 +67,6 @@ class Product(UUIDMixin, TimestampMixin, Base):
         Integer,
         default=0,
         nullable=False,
-        
     )
 
     is_active: Mapped[bool] = mapped_column(
@@ -69,7 +76,10 @@ class Product(UUIDMixin, TimestampMixin, Base):
     )
 
     category_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("categories.id", ondelete="RESTRICT",),
+        ForeignKey(
+            "categories.id",
+            ondelete="RESTRICT",
+        ),
         nullable=False,
     )
 

@@ -1,10 +1,8 @@
 from uuid import uuid4
-from decimal import Decimal
 
 import pytest
 from httpx import AsyncClient
 
-from app.exceptions.product import InsufficientStockError
 
 @pytest.mark.anyio
 async def test_get_cart_returns_404_for_new_user(
@@ -13,12 +11,11 @@ async def test_get_cart_returns_404_for_new_user(
     response = await authenticated_client.get("/api/v1/cart")
 
     assert response.status_code == 404
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
 
     error = response.json()
     assert error["status"] == 404
+
 
 @pytest.mark.anyio
 async def test_add_product_to_cart_success(
@@ -49,6 +46,7 @@ async def test_add_product_to_cart_success(
     # Verify calculated totals.
     assert data["total_items"] == 2
     assert data["total_price"] == "1598.00"
+
 
 @pytest.mark.anyio
 async def test_adding_same_product_increases_quantity(
@@ -89,6 +87,7 @@ async def test_adding_same_product_increases_quantity(
     assert data["total_items"] == 5
     assert data["total_price"] == "3995.00"
 
+
 @pytest.mark.anyio
 async def test_add_product_exceeding_stock_returns_error(
     authenticated_client: AsyncClient,
@@ -103,9 +102,7 @@ async def test_add_product_exceeding_stock_returns_error(
     )
 
     assert response.status_code == 400
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
 
     # Verify standardized error response.
     error = response.json()
@@ -116,6 +113,7 @@ async def test_add_product_exceeding_stock_returns_error(
     cart_response = await authenticated_client.get("/api/v1/cart")
 
     assert cart_response.status_code == 404
+
 
 @pytest.mark.anyio
 async def test_add_inactive_product_returns_error(
@@ -149,6 +147,7 @@ async def test_add_inactive_product_returns_error(
 
     assert cart_response.status_code == 404
 
+
 @pytest.mark.anyio
 async def test_add_product_with_zero_quantity_returns_validation_error(
     authenticated_client: AsyncClient,
@@ -163,9 +162,7 @@ async def test_add_product_with_zero_quantity_returns_validation_error(
     )
 
     assert response.status_code == 422
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
 
     error = response.json()
 
@@ -177,6 +174,7 @@ async def test_add_product_with_zero_quantity_returns_validation_error(
 
     assert cart_response.status_code == 404
 
+
 @pytest.mark.anyio
 async def test_update_cart_item_quantity_success(
     authenticated_client: AsyncClient,
@@ -187,7 +185,7 @@ async def test_update_cart_item_quantity_success(
         "/api/v1/cart/items",
         json={
             "product_id": test_product["id"],
-            "quantity" : 2,
+            "quantity": 2,
         },
     )
 
@@ -212,6 +210,7 @@ async def test_update_cart_item_quantity_success(
     # Verify recalculated totals
     assert data["total_items"] == 4
     assert data["total_price"] == "3196.00"
+
 
 @pytest.mark.anyio
 async def test_update_cart_item_quantity_to_zero_removes_item(
@@ -248,6 +247,7 @@ async def test_update_cart_item_quantity_to_zero_removes_item(
     assert data["total_items"] == 0
     assert data["total_price"] == "0.00"
 
+
 @pytest.mark.anyio
 async def test_remove_cart_item_success(
     authenticated_client: AsyncClient,
@@ -280,9 +280,10 @@ async def test_remove_cart_item_success(
     assert data["total_items"] == 0
     assert data["total_price"] == "0.00"
 
+
 @pytest.mark.anyio
 async def test_remove_nonexistent_cart_item_returns_404(
-    authenticated_client: AsyncClient
+    authenticated_client: AsyncClient,
 ):
     nonexistent_item_id = uuid4()
 
@@ -291,12 +292,11 @@ async def test_remove_nonexistent_cart_item_returns_404(
     )
 
     assert response.status_code == 404
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
 
     error = response.json()
     assert error["status"] == 404
+
 
 @pytest.mark.anyio
 async def test_user_cannot_modify_another_users_cart_items(
@@ -344,7 +344,7 @@ async def test_user_cannot_modify_another_users_cart_items(
     assert login_response.status_code == 200
 
     second_user_headers = {
-        "Authorization": f"Bearer {login_response.json()["access_token"]}"
+        "Authorization": f"Bearer {login_response.json()['access_token']}"
     }
 
     # user B attempts to update User A's cart item.
@@ -357,9 +357,7 @@ async def test_user_cannot_modify_another_users_cart_items(
     assert update_response.status_code == 404
 
     # User A should still have the original caart item.
-    owner_cart_response = await authenticated_client.get(
-        "/api/v1/cart"
-    )
+    owner_cart_response = await authenticated_client.get("/api/v1/cart")
 
     assert owner_cart_response.status_code == 200
 
@@ -368,6 +366,7 @@ async def test_user_cannot_modify_another_users_cart_items(
     assert len(owner_cart["items"]) == 1
     assert owner_cart["items"][0]["id"] == cart_item_id
     assert owner_cart["items"][0]["quantity"] == 2
+
 
 @pytest.mark.anyio
 async def test_users_have_separate_carts(
@@ -448,6 +447,7 @@ async def test_users_have_separate_carts(
     assert user_a_cart["items"][0]["quantity"] == 3
     assert user_b_cart["items"][0]["quantity"] == 1
 
+
 @pytest.mark.anyio
 async def test_clear_cart_removes_all_items(
     authenticated_client: AsyncClient,
@@ -470,9 +470,7 @@ async def test_clear_cart_removes_all_items(
     assert cart_before_clear["total_items"] == 3
 
     # Clear the cart.
-    clear_response = await authenticated_client.delete(
-        "/api/v1/cart"
-    )
+    clear_response = await authenticated_client.delete("/api/v1/cart")
 
     assert clear_response.status_code == 200
 
@@ -487,6 +485,7 @@ async def test_clear_cart_removes_all_items(
     assert cart_after_clear["total_items"] == 0
     assert cart_after_clear["total_price"] == "0.00"
 
+
 @pytest.mark.anyio
 async def test_clear_nonexistent_cart_returns_404(
     authenticated_client: AsyncClient,
@@ -494,9 +493,8 @@ async def test_clear_nonexistent_cart_returns_404(
     response = await authenticated_client.delete("/api/v1/cart")
 
     assert response.status_code == 404
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
+
 
 @pytest.mark.anyio
 async def test_update_cart_item_quantity_exceeding_stock_returns_error(
@@ -540,6 +538,7 @@ async def test_update_cart_item_quantity_exceeding_stock_returns_error(
     assert updated_cart["items"][0]["quantity"] == 2
     assert updated_cart["total_items"] == 2
 
+
 @pytest.mark.anyio
 async def test_adding_existing_product_beyond_combined_stock_returns_error(
     authenticated_client: AsyncClient,
@@ -579,9 +578,10 @@ async def test_adding_existing_product_beyond_combined_stock_returns_error(
 
     cart = cart_response.json()
 
-    assert len(cart["items"])  == 1
+    assert len(cart["items"]) == 1
     assert cart["items"][0]["quantity"] == 30
     assert cart["total_items"] == 30
+
 
 @pytest.mark.anyio
 async def test_add_nonexistent_product_returns_404(
@@ -610,6 +610,7 @@ async def test_add_nonexistent_product_returns_404(
     cart_response = await authenticated_client.get("/api/v1/cart")
 
     assert cart_response.status_code == 404
+
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(

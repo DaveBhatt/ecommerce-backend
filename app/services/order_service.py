@@ -5,18 +5,23 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import logger
+from app.exceptions.cart import CartNotFoundError
+from app.exceptions.order import (
+    EmptyCartError,
+    InvalidOrderStatusTransitionError,
+    OrderNotFoundError,
+)
+from app.exceptions.product import (
+    InsufficientStockError,
+    ProductInactiveError,
+    ProductNotFoundError,
+)
 from app.models.order import Order, OrderStatus
 from app.models.order_item import OrderItem
-
 from app.repositories.cart_repository import cart_repository
 from app.repositories.order_repository import order_repository
 from app.repositories.product_repository import product_repository
-
 from app.schemas.order import CreateOrderRequest
-
-from app.exceptions.order import OrderNotFoundError, EmptyCartError, InvalidOrderStatusTransitionError
-from app.exceptions.cart import CartNotFoundError
-from app.exceptions.product import ProductNotFoundError, ProductInactiveError, InsufficientStockError
 
 ALLOWED_ORDER_TRANSITIONS = {
     OrderStatus.PENDING: {
@@ -30,12 +35,12 @@ ALLOWED_ORDER_TRANSITIONS = {
     OrderStatus.SHIPPED: {
         OrderStatus.DELIVERED,
     },
-    OrderStatus.DELIVERED: set(), # Delivery is final (Terminal State)
-    OrderStatus.CANCELLED: set(), # Cancellation is final (Terminal State)
+    OrderStatus.DELIVERED: set(),  # Delivery is final (Terminal State)
+    OrderStatus.CANCELLED: set(),  # Cancellation is final (Terminal State)
 }
 
-class OrderService:
 
+class OrderService:
     def __init__(self):
         """
         Dependency Injection
@@ -46,8 +51,12 @@ class OrderService:
         self.order_repository = order_repository
         self.product_repository = product_repository
 
-    async def create_order(self, db: AsyncSession, user_id: UUID, order_data: CreateOrderRequest,) -> dict:
-
+    async def create_order(
+        self,
+        db: AsyncSession,
+        user_id: UUID,
+        order_data: CreateOrderRequest,
+    ) -> dict:
         """
         Create an order using a single database transaction.
 
@@ -89,7 +98,6 @@ class OrderService:
         )
 
         try:
-
             # Get user's cart with items and products.
             cart = await self.cart_repository.get_cart_with_items(
                 db=db,
@@ -143,9 +151,7 @@ class OrderService:
                     )
                     raise InsufficientStockError()
 
-                total_amount += (
-                    product.price * cart_item.quantity
-                )
+                total_amount += product.price * cart_item.quantity
 
             # Create Order
             order = Order(
@@ -163,9 +169,7 @@ class OrderService:
             # Create OrderItems and deduct inventory
             for cart_item in cart.cart_items:
                 updated_product = await self.product_repository.decrement_stock(
-                    db=db,
-                    product_id=cart_item.product_id,
-                    quantity=cart_item.quantity
+                    db=db, product_id=cart_item.product_id, quantity=cart_item.quantity
                 )
 
                 if updated_product is None:
@@ -179,7 +183,9 @@ class OrderService:
                     subtotal=cart_item.product.price * cart_item.quantity,
                 )
 
-                db.add(order_item) # This is the equivalent of commit() but without committing the transaction so we can rollback if needed.
+                db.add(
+                    order_item
+                )  # This is the equivalent of commit() but without committing the transaction so we can rollback if needed.
 
             # Clear cart, cart items were explicitly loaded by the repository
             await self.cart_repository.clear_cart(
@@ -226,7 +232,13 @@ class OrderService:
 
             raise
 
-    async def get_user_orders(self, db: AsyncSession, user_id: UUID, page: int = 1, size: int = 10,) -> dict:
+    async def get_user_orders(
+        self,
+        db: AsyncSession,
+        user_id: UUID,
+        page: int = 1,
+        size: int = 10,
+    ) -> dict:
 
         logger.info(
             "Fetching orders for user %s",
@@ -312,7 +324,12 @@ class OrderService:
             "pages": pages,
         }
 
-    async def get_order(self, db: AsyncSession, order_id: UUID, user_id: UUID,) -> dict:
+    async def get_order(
+        self,
+        db: AsyncSession,
+        order_id: UUID,
+        user_id: UUID,
+    ) -> dict:
 
         logger.info(
             "Fetching order %s for user %s",
@@ -336,7 +353,10 @@ class OrderService:
 
         return self._to_order_response(order)
 
-    def _to_order_response(self, order: Order,) -> dict:
+    def _to_order_response(
+        self,
+        order: Order,
+    ) -> dict:
 
         return {
             "id": order.id,
@@ -349,8 +369,12 @@ class OrderService:
             "updated_at": order.updated_at,
         }
 
-
-    async def update_status(self, db: AsyncSession, order_id: UUID, new_status: OrderStatus,) -> dict:
+    async def update_status(
+        self,
+        db: AsyncSession,
+        order_id: UUID,
+        new_status: OrderStatus,
+    ) -> dict:
 
         logger.info(
             "Updating order %s to status %s",
@@ -375,7 +399,7 @@ class OrderService:
         allowed_statuses = ALLOWED_ORDER_TRANSITIONS.get(
             old_status,
             set(),
-        ) # The set() is a placeholder for the allowed statuses. It will be replaced with the actual allowed statuses.
+        )  # The set() is a placeholder for the allowed statuses. It will be replaced with the actual allowed statuses.
 
         if new_status not in allowed_statuses:
             logger.warning(
@@ -390,7 +414,6 @@ class OrderService:
         response = self._to_order_response(order)
 
         try:
-
             await db.commit()
 
         except Exception:
@@ -412,9 +435,12 @@ class OrderService:
 
         return response
 
-
-    async def cancel_order(self, db: AsyncSession, order_id: UUID, user_id: UUID,) -> dict:
-
+    async def cancel_order(
+        self,
+        db: AsyncSession,
+        order_id: UUID,
+        user_id: UUID,
+    ) -> dict:
         """
         Cancel an order and restore inventory atomically.
 
@@ -484,12 +510,10 @@ class OrderService:
 
         try:
             # Atomically transition the order to CANCELLED.
-            cancellation_succeeded = (
-                await self.order_repository.cancel_if_cancellable(
-                    db=db,
-                    order_id=order_id,
-                    user_id=user_id,
-                )
+            cancellation_succeeded = await self.order_repository.cancel_if_cancellable(
+                db=db,
+                order_id=order_id,
+                user_id=user_id,
             )
 
             if not cancellation_succeeded:

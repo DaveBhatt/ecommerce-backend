@@ -1,5 +1,5 @@
-from math import ceil
 from decimal import Decimal
+from math import ceil
 from uuid import UUID
 
 from fastapi import HTTPException, status
@@ -7,20 +7,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import logger
 from app.models.product import Product
-from app.repositories.product_repository import product_repository
 from app.repositories.category_repository import category_repository
+from app.repositories.product_repository import product_repository
 from app.schemas.product import ProductCreate, ProductUpdate
 from app.utils.slug import generate_slug
 
 
 class ProductService:
-
     def __init__(self):
         self.product_repository = product_repository
         self.category_repository = category_repository
 
-
-    async def create_product(self, db: AsyncSession, product_data: ProductCreate,) -> Product:
+    async def create_product(
+        self,
+        db: AsyncSession,
+        product_data: ProductCreate,
+    ) -> Product:
         """
         API
          │
@@ -78,7 +80,10 @@ class ProductService:
         )
 
         try:
-            product = await self.product_repository.create(db=db, product=product,)
+            product = await self.product_repository.create(
+                db=db,
+                product=product,
+            )
             await db.commit()
 
         except Exception:
@@ -97,9 +102,11 @@ class ProductService:
 
         return product
 
-
-    async def get_product_by_id(self, db: AsyncSession, product_id: UUID,) -> Product:
-
+    async def get_product_by_id(
+        self,
+        db: AsyncSession,
+        product_id: UUID,
+    ) -> Product:
         """Returns 404 if missing"""
 
         product = await self.product_repository.get_by_id(
@@ -115,8 +122,11 @@ class ProductService:
 
         return product
 
-    async def get_active_product_by_id(self, db: AsyncSession, product_id: UUID,) -> Product:
-
+    async def get_active_product_by_id(
+        self,
+        db: AsyncSession,
+        product_id: UUID,
+    ) -> Product:
         """Return an active product or raise 404."""
 
         product = await self.get_product_by_id(
@@ -133,17 +143,16 @@ class ProductService:
         return product
 
     async def get_all_products(
-            self,
-            db: AsyncSession,
-            page: int = 1,
-            size: int = 10,
-            category_id: UUID | None = None,
-            min_price: Decimal | None = None,
-            max_price: Decimal | None = None,
-            search: str | None = None,
-            sort: str | None = None,
+        self,
+        db: AsyncSession,
+        page: int = 1,
+        size: int = 10,
+        category_id: UUID | None = None,
+        min_price: Decimal | None = None,
+        max_price: Decimal | None = None,
+        search: str | None = None,
+        sort: str | None = None,
     ) -> dict:
-
         """Returns list (possibly empty)"""
 
         skip = (page - 1) * size
@@ -159,7 +168,7 @@ class ProductService:
             sort,
         )
 
-        products =  await self.product_repository.get_all(
+        products = await self.product_repository.get_all(
             db=db,
             skip=skip,
             limit=size,
@@ -167,7 +176,7 @@ class ProductService:
             min_price=min_price,
             max_price=max_price,
             search=search,
-            sort=sort
+            sort=sort,
         )
 
         total = await self.product_repository.count(
@@ -186,8 +195,12 @@ class ProductService:
             "pages": ceil(total / size) if total else 0,
         }
 
-    async def update_product(self, db: AsyncSession, product_id: UUID, product_data: ProductUpdate,) -> Product:
-
+    async def update_product(
+        self,
+        db: AsyncSession,
+        product_id: UUID,
+        product_data: ProductUpdate,
+    ) -> Product:
         """
         update_product()
         │
@@ -201,9 +214,14 @@ class ProductService:
         └── Repository.update()
         """
 
-        product = await self.get_product_by_id(db=db, product_id=product_id,)
+        product = await self.get_product_by_id(
+            db=db,
+            product_id=product_id,
+        )
 
-        update_data = product_data.model_dump(exclude_unset=True) # Only the fields actually provided by the client are updated.
+        update_data = product_data.model_dump(
+            exclude_unset=True
+        )  # Only the fields actually provided by the client are updated.
 
         if "category_id" in update_data:
             category = await self.category_repository.get_by_id(
@@ -217,14 +235,13 @@ class ProductService:
                     detail="Category not found.",
                 )
 
-        if "sku" in update_data:    # IQ
+        if "sku" in update_data:  # IQ
             existing_product = await self.product_repository.get_by_sku(
                 db=db,
                 sku=update_data["sku"],
             )
 
-            if (existing_product and existing_product.id != product.id):
-
+            if existing_product and existing_product.id != product.id:
                 """The duplicate check should only fail if another product owns the SKU,
                     i.e. another product with same SKU but different product_id exists. """
 
@@ -256,7 +273,11 @@ class ProductService:
 
         return product
 
-    async def delete_product(self, db: AsyncSession, product_id: UUID,) -> Product:
+    async def delete_product(
+        self,
+        db: AsyncSession,
+        product_id: UUID,
+    ) -> Product:
 
         product = await self.get_product_by_id(
             db=db,

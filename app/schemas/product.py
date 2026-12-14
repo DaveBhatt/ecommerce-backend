@@ -10,7 +10,6 @@ from pydantic import (
     StringConstraints,
 )
 
-
 ProductName = Annotated[
     str,
     StringConstraints(
@@ -50,6 +49,7 @@ class ProductBase(BaseModel):
     )
     category_id: UUID
 
+
 class ProductCreate(ProductBase):
     sku: ProductSKU = Field(description="Stock Keeping Unit")
 
@@ -67,6 +67,7 @@ class ProductCreate(ProductBase):
             ]
         }
     )
+
 
 class ProductUpdate(BaseModel):
     name: ProductName = Field(default=None)
@@ -93,6 +94,7 @@ class ProductUpdate(BaseModel):
             ]
         }
     )
+
 
 class ProductResponse(ProductBase):
     id: UUID

@@ -93,7 +93,6 @@ async def test_concurrent_order_cancellation_restores_inventory_once(
         nonlocal ready
 
         async with session_factory() as session:
-
             async with ready_lock:
                 ready += 1
 
@@ -127,7 +126,6 @@ async def test_concurrent_order_cancellation_restores_inventory_once(
 
         # Verify the final database state.
         async with session_factory() as verification_session:
-
             order_result = await verification_session.execute(
                 select(Order.status).where(Order.id == order_id)
             )
@@ -135,9 +133,7 @@ async def test_concurrent_order_cancellation_restores_inventory_once(
             final_status = order_result.scalar_one()
 
             stock_result = await verification_session.execute(
-                select(Product.stock_quantity).where(
-                    Product.id == product_id
-                )
+                select(Product.stock_quantity).where(Product.id == product_id)
             )
 
             final_stock = stock_result.scalar_one()
@@ -151,10 +147,7 @@ async def test_concurrent_order_cancellation_restores_inventory_once(
 
     finally:
         async with session_factory() as cleanup_session:
-
-            await cleanup_session.execute(
-                delete(Order).where(Order.id == order_id)
-            )
+            await cleanup_session.execute(delete(Order).where(Order.id == order_id))
 
             await cleanup_session.execute(
                 delete(Product).where(Product.id == product_id)
@@ -164,8 +157,6 @@ async def test_concurrent_order_cancellation_restores_inventory_once(
                 delete(Category).where(Category.id == category_id)
             )
 
-            await cleanup_session.execute(
-                delete(User).where(User.id == user_id)
-            )
+            await cleanup_session.execute(delete(User).where(User.id == user_id))
 
             await cleanup_session.commit()

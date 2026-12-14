@@ -64,9 +64,6 @@ class RequestLoggingMiddleware:
                 send_with_request_id,
             )
 
-        except Exception:
-            raise
-
         finally:
             duration_ms = round(
                 (time.perf_counter() - start_time) * 1000,

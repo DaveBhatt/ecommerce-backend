@@ -1,5 +1,4 @@
 import pytest
-
 from httpx import ASGITransport, AsyncClient
 
 from app.main import app
@@ -17,7 +16,6 @@ async def test_security_headers_on_http_response():
         transport=transport,
         base_url="http://test",
     ) as client:
-
         response = await client.get("/")
 
     assert response.status_code == 200
@@ -26,10 +24,7 @@ async def test_security_headers_on_http_response():
 
     assert response.headers["X-Frame-Options"] == "DENY"
 
-    assert (
-        response.headers["Referrer-Policy"]
-        == "strict-origin-when-cross-origin"
-    )
+    assert response.headers["Referrer-Policy"] == "strict-origin-when-cross-origin"
 
     assert (
         response.headers["Permissions-Policy"]
@@ -51,15 +46,12 @@ async def test_security_headers_on_https_response():
         transport=transport,
         base_url="https://test",
     ) as client:
-
         response = await client.get("/")
 
     assert response.status_code == 200
 
-    assert (
-        response.headers["Strict-Transport-Security"]
-        == "max-age=31536000"
-    )
+    assert response.headers["Strict-Transport-Security"] == "max-age=31536000"
+
 
 @pytest.mark.anyio
 async def test_security_headers_on_error_response():
@@ -73,7 +65,6 @@ async def test_security_headers_on_error_response():
         transport=transport,
         base_url="http://test",
     ) as client:
-
         response = await client.get("/non-existent-route")
 
     assert response.status_code == 404
@@ -82,10 +73,8 @@ async def test_security_headers_on_error_response():
 
     assert response.headers["X-Frame-Options"] == "DENY"
 
-    assert (
-        response.headers["Referrer-Policy"]
-        == "strict-origin-when-cross-origin"
-    )
+    assert response.headers["Referrer-Policy"] == "strict-origin-when-cross-origin"
+
 
 @pytest.mark.anyio
 async def test_security_headers_on_internal_server_error():
@@ -118,20 +107,14 @@ async def test_security_headers_on_internal_server_error():
         transport=transport,
         base_url="http://test",
     ) as client:
-
         response = await client.get("/test-internal-error")
 
     assert response.status_code == 500
 
-    assert response.headers["content-type"].startswith(
-        "application/problem+json"
-    )
+    assert response.headers["content-type"].startswith("application/problem+json")
 
     assert response.headers["X-Content-Type-Options"] == "nosniff"
 
     assert response.headers["X-Frame-Options"] == "DENY"
 
-    assert (
-        response.headers["Referrer-Policy"]
-        == "strict-origin-when-cross-origin"
-    )
+    assert response.headers["Referrer-Policy"] == "strict-origin-when-cross-origin"

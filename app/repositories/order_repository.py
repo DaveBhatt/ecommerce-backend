@@ -9,30 +9,36 @@ from app.models.order_item import OrderItem
 
 
 class OrderRepository:
-
-    async def create(self, db: AsyncSession, order: Order,) -> Order:
+    async def create(
+        self,
+        db: AsyncSession,
+        order: Order,
+    ) -> Order:
         db.add(order)
         await db.flush()
         return order
 
-    async def get_by_id(self, db: AsyncSession, order_id: UUID,) -> Order | None:
-
+    async def get_by_id(
+        self,
+        db: AsyncSession,
+        order_id: UUID,
+    ) -> Order | None:
         """Finds an order with the given ID."""
 
         result = await db.execute(
             select(Order)
-            .options(
-                selectinload(Order.order_items)
-                .selectinload(OrderItem.product)
-            )
+            .options(selectinload(Order.order_items).selectinload(OrderItem.product))
             .where(Order.id == order_id)
         )
 
         return result.scalar_one_or_none()
 
-
-    async def get_by_id_for_user(self, db: AsyncSession, order_id: UUID, user_id: UUID,) -> Order | None:
-
+    async def get_by_id_for_user(
+        self,
+        db: AsyncSession,
+        order_id: UUID,
+        user_id: UUID,
+    ) -> Order | None:
         """
         Find an order belonging to a specific user.
 
@@ -55,10 +61,7 @@ class OrderRepository:
 
         result = await db.execute(
             select(Order)
-            .options(
-                selectinload(Order.order_items)
-                .selectinload(OrderItem.product)
-            )
+            .options(selectinload(Order.order_items).selectinload(OrderItem.product))
             .where(
                 Order.id == order_id,
                 Order.user_id == user_id,
@@ -88,9 +91,7 @@ class OrderRepository:
             .where(
                 Order.id == order_id,
                 Order.user_id == user_id,
-                Order.status.in_(
-                    [OrderStatus.PENDING, OrderStatus.PAID]
-                ),
+                Order.status.in_([OrderStatus.PENDING, OrderStatus.PAID]),
             )
             .values(status=OrderStatus.CANCELLED)
             .returning(Order.id)
@@ -101,8 +102,13 @@ class OrderRepository:
 
         return result.scalar_one_or_none() is not None
 
-    async def get_all_by_user_id(self, db: AsyncSession, user_id: UUID, skip: int = 0, limit: int = 10,) -> list[Order]:
-
+    async def get_all_by_user_id(
+        self,
+        db: AsyncSession,
+        user_id: UUID,
+        skip: int = 0,
+        limit: int = 10,
+    ) -> list[Order]:
         """Finds all orders for the given user seperated by pagination."""
 
         result = await db.execute(
@@ -118,11 +124,14 @@ class OrderRepository:
 
         return list(result.scalars().all())
 
-    async def count_by_user_id(self, db: AsyncSession, user_id: UUID,) -> int:
+    async def count_by_user_id(
+        self,
+        db: AsyncSession,
+        user_id: UUID,
+    ) -> int:
 
         result = await db.execute(
-            select(func.count(Order.id))
-            .where(Order.user_id == user_id)
+            select(func.count(Order.id)).where(Order.user_id == user_id)
         )
 
         return result.scalar_one()
@@ -142,8 +151,7 @@ class OrderRepository:
             statement = statement.where(Order.status == order_status)
 
         statement = (
-            statement
-            .order_by(
+            statement.order_by(
                 Order.created_at.desc(),
                 Order.id.desc(),
             )

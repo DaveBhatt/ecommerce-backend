@@ -1,22 +1,23 @@
 from decimal import Decimal
 from uuid import UUID
-from app.core.logging import logger
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.logging import logger
+from app.exceptions.cart import CartItemNotFoundError, CartNotFoundError
+from app.exceptions.product import (
+    InsufficientStockError,
+    ProductInactiveError,
+    ProductNotFoundError,
+)
 from app.models.cart import Cart
 from app.models.cart_item import CartItem
-
 from app.repositories.cart_repository import cart_repository
 from app.repositories.product_repository import product_repository
 
-from app.exceptions.product import ProductNotFoundError, ProductInactiveError, InsufficientStockError
-from app.exceptions.cart import CartNotFoundError, CartItemNotFoundError
 
 class CartService:
-
     def __init__(self):
-
         """
         Dependency Injection
         Using __init__ makes it easier to swap implementations
@@ -25,11 +26,15 @@ class CartService:
         self.cart_repository = cart_repository
         self.product_repository = product_repository
 
-    async def get_or_create_cart(self, db: AsyncSession, user_id: UUID,) -> Cart:
+    async def get_or_create_cart(
+        self,
+        db: AsyncSession,
+        user_id: UUID,
+    ) -> Cart:
 
         cart = await self.cart_repository.get_by_user_id(
-                db=db,
-                user_id=user_id,
+            db=db,
+            user_id=user_id,
         )
 
         if cart:
@@ -44,7 +49,9 @@ class CartService:
             user_id,
         )
 
-        cart = Cart(user_id=user_id,)
+        cart = Cart(
+            user_id=user_id,
+        )
 
         return await self.cart_repository.create(
             db=db,
@@ -77,23 +84,29 @@ class CartService:
         }
 
     @staticmethod
-    def calculate_total_items(cart: Cart,) -> int:
+    def calculate_total_items(
+        cart: Cart,
+    ) -> int:
 
-        return sum(
-            item.quantity for item in cart.cart_items
-        )
+        return sum(item.quantity for item in cart.cart_items)
 
     @staticmethod
-    def calculate_total_price(cart: Cart,) -> Decimal:
+    def calculate_total_price(
+        cart: Cart,
+    ) -> Decimal:
 
         return sum(
-            (item.quantity * item.product.price
-             for item in cart.cart_items),
+            (item.quantity * item.product.price for item in cart.cart_items),
             start=Decimal("0.00"),
         )
 
-    async def add_item(self, db: AsyncSession, user_id: UUID, product_id: UUID, quantity: int,) -> dict:
-
+    async def add_item(
+        self,
+        db: AsyncSession,
+        user_id: UUID,
+        product_id: UUID,
+        quantity: int,
+    ) -> dict:
         """
         Add Item
            |
@@ -179,7 +192,6 @@ class CartService:
         )
 
         if cart_item:
-
             new_quantity = cart_item.quantity + quantity
 
             if new_quantity > product.stock_quantity:
@@ -203,7 +215,6 @@ class CartService:
             )
 
         else:
-
             cart_item = CartItem(
                 cart_id=cart.id,
                 product_id=product.id,
@@ -229,8 +240,13 @@ class CartService:
             user_id=user_id,
         )
 
-    async def update_quantity(self, db: AsyncSession, user_id: UUID, cart_item_id: UUID, quantity: int,) -> dict:
-
+    async def update_quantity(
+        self,
+        db: AsyncSession,
+        user_id: UUID,
+        cart_item_id: UUID,
+        quantity: int,
+    ) -> dict:
         """
         PATCH /cart/items/{id}
                     │
@@ -320,8 +336,12 @@ class CartService:
             user_id=user_id,
         )
 
-
-    async def remove_item(self, db: AsyncSession, user_id: UUID, cart_item_id: UUID,) -> dict:
+    async def remove_item(
+        self,
+        db: AsyncSession,
+        user_id: UUID,
+        cart_item_id: UUID,
+    ) -> dict:
 
         logger.info(
             "Removing cart item %s",
@@ -356,7 +376,6 @@ class CartService:
             db=db,
             user_id=user_id,
         )
-
 
     async def clear_cart(self, db: AsyncSession, user_id: UUID) -> dict:
 

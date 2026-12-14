@@ -1,5 +1,5 @@
-from typing import TYPE_CHECKING
 import enum
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlalchemy import Enum, ForeignKey, Numeric, String
@@ -7,11 +7,11 @@ from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
-from app.models.base import UUIDMixin, TimestampMixin
+from app.models.base import TimestampMixin, UUIDMixin
 
 if TYPE_CHECKING:
-    from app.models.user import User
     from app.models.order_item import OrderItem
+    from app.models.user import User
 
 
 class OrderStatus(str, enum.Enum):
@@ -23,12 +23,14 @@ class OrderStatus(str, enum.Enum):
 
 
 class Order(UUIDMixin, TimestampMixin, Base):
-
     __tablename__ = "orders"
 
     user_id: Mapped[UUID] = mapped_column(
         PGUUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE",),
+        ForeignKey(
+            "users.id",
+            ondelete="CASCADE",
+        ),
         nullable=False,
     )
 
@@ -49,10 +51,7 @@ class Order(UUIDMixin, TimestampMixin, Base):
         nullable=False,
     )
 
-    user: Mapped["User"] = relationship(
-        "User", 
-        back_populates="orders"
-    )
+    user: Mapped["User"] = relationship("User", back_populates="orders")
 
     order_items: Mapped[list["OrderItem"]] = relationship(
         "OrderItem",

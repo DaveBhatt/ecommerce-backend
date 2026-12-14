@@ -1,25 +1,26 @@
-from asgi_lifespan import LifespanManager
 import ipaddress
 from uuid import uuid4
-import pytest
 
+import pytest
+from asgi_lifespan import LifespanManager
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+# Import all models so SQLAlchemy registers their tables without shadowing the
+# FastAPI instance imported above.
+from app import models
 from app.core.config import settings
 from app.database.base import Base
 from app.database.session import get_async_db
 from app.main import app
 
-# Import all models so SQLAlchemy registers their tables without shadowing the
-# FastAPI instance imported above.
-from app import models
 
 @pytest.fixture(scope="session")
 def anyio_backend():
     return "asyncio"
+
 
 @pytest.fixture(scope="session")
 async def test_engine(anyio_backend):
@@ -34,9 +35,8 @@ async def test_engine(anyio_backend):
         raise RuntimeError("Test database must be different from development database.")
 
     # Ensure tests connect to the expected PostgreSQL server.
-    if (
-        test_url.host != development_url.host
-        or (test_url.port or 5432) != (development_url.port or 5432)
+    if test_url.host != development_url.host or (test_url.port or 5432) != (
+        development_url.port or 5432
     ):
         raise RuntimeError(
             "Test database must use the same PostgreSQL server as the development database."
@@ -45,9 +45,9 @@ async def test_engine(anyio_backend):
     if test_url.database != "ecommerce_test_db":
         raise RuntimeError("Unexpected test database. Expected ecommerce_test_db.")
 
-    async_database_url = test_url.set(
-        drivername="postgresql+asyncpg"
-    ).render_as_string(hide_password=False)
+    async_database_url = test_url.set(drivername="postgresql+asyncpg").render_as_string(
+        hide_password=False
+    )
 
     engine = create_async_engine(
         async_database_url,
@@ -57,9 +57,7 @@ async def test_engine(anyio_backend):
     try:
         # Verify the actual database connection
         async with engine.connect() as connection:
-            database_name = await connection.execute(
-                text("SELECT current_database()")
-            )
+            database_name = await connection.execute(text("SELECT current_database()"))
 
             database_name = database_name.scalar_one()
 
@@ -128,6 +126,7 @@ async def app_lifespan(anyio_backend):
     async with LifespanManager(app) as manager:
         yield manager
 
+
 @pytest.fixture
 async def client_factory(db, app_lifespan):
     """Create independent HTTP clients sharing the test database."""
@@ -138,15 +137,10 @@ async def client_factory(db, app_lifespan):
     original_overrides = app.dependency_overrides.copy()
     app.dependency_overrides[get_async_db] = override_get_async_db
 
-    async def create_client(
-        headers=None,
-        client=None
-    ):
+    async def create_client(headers=None, client=None):
         # Give each client a unique IP unless one is explicitly supplied.
         if client is None:
-            unique_ip = str(
-                ipaddress.IPv4Address(uuid4().int % (2**32))
-            )
+            unique_ip = str(ipaddress.IPv4Address(uuid4().int % (2**32)))
             client = (unique_ip, 12345)
 
         transport = ASGITransport(
@@ -173,6 +167,7 @@ async def client(client_factory):
     async with await client_factory() as test_client:
         yield test_client
 
+
 @pytest.fixture
 async def registered_user(client):
     """Register and return a test user."""
@@ -193,6 +188,7 @@ async def registered_user(client):
 
     return user_payload
 
+
 @pytest.fixture
 async def admin_user(db, client):
     """Register a separate test user and assign the ADMIN role."""
@@ -212,9 +208,7 @@ async def admin_user(db, client):
     assert response.status_code == 201
 
     user_result = await db.execute(
-        select(models.User).where(
-            models.User.email == admin_payload["email"]
-        )
+        select(models.User).where(models.User.email == admin_payload["email"])
     )
     user = user_result.scalar_one()
 
@@ -275,13 +269,12 @@ async def auth_headers(client, registered_user):
         "Authorization": f"Bearer {token}",
     }
 
+
 @pytest.fixture
 async def admin_client(client_factory, admin_auth_headers):
     """Return an independent HTTP client authenticated as ADMIN."""
 
-    async with await client_factory(
-        headers=admin_auth_headers
-    ) as test_client:
+    async with await client_factory(headers=admin_auth_headers) as test_client:
         yield test_client
 
 
@@ -289,10 +282,9 @@ async def admin_client(client_factory, admin_auth_headers):
 async def authenticated_client(client_factory, auth_headers):
     """Return an independent HTTP client authenticated as CUSTOMER."""
 
-    async with await client_factory(
-        headers=auth_headers
-    ) as test_client:
+    async with await client_factory(headers=auth_headers) as test_client:
         yield test_client
+
 
 @pytest.fixture
 def category_payload():
@@ -311,6 +303,7 @@ async def test_category(admin_client, category_payload):
     assert response.status_code == 201
     return response.json()
 
+
 @pytest.fixture
 def product_payload(test_category):
     return {
@@ -321,6 +314,7 @@ def product_payload(test_category):
         "sku": "FIXTURE-MOUSE-001",
         "stock_quantity": 50,
     }
+
 
 @pytest.fixture
 async def test_product(admin_client, product_payload):

@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import (
 
 from app.core.config import settings
 
+
 # Asynchronous database configuration
 def get_async_database_url(database_url: str) -> str:
     """Convert a PostgreSQL URL to use the asyncpg driver."""
@@ -16,9 +17,10 @@ def get_async_database_url(database_url: str) -> str:
     if url.get_backend_name() != "postgresql":
         raise ValueError("Only PostgreSQL databases are supported.")
 
-    return url.set(
-        drivername="postgresql+asyncpg"
-    ).render_as_string(hide_password=False)
+    return url.set(drivername="postgresql+asyncpg").render_as_string(
+        hide_password=False
+    )
+
 
 ASYNC_DATABASE_URL = get_async_database_url(settings.DATABASE_URL)
 

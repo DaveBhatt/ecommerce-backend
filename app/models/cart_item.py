@@ -5,7 +5,7 @@ from sqlalchemy import CheckConstraint, ForeignKey, Integer, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
-from app.models.base import UUIDMixin, TimestampMixin
+from app.models.base import TimestampMixin, UUIDMixin
 
 if TYPE_CHECKING:
     from app.models.cart import Cart
@@ -13,7 +13,6 @@ if TYPE_CHECKING:
 
 
 class CartItem(UUIDMixin, TimestampMixin, Base):
-
     __tablename__ = "cart_items"
 
     __table_args__ = (

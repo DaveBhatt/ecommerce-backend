@@ -1,28 +1,39 @@
-from uuid import UUID
 from decimal import Decimal
+from uuid import UUID
 
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, or_, func, update
 
 from app.models.product import Product
 
-class ProductRepository:
 
-    async def create(self, db: AsyncSession, product: Product,) -> Product:
+class ProductRepository:
+    async def create(
+        self,
+        db: AsyncSession,
+        product: Product,
+    ) -> Product:
 
         db.add(product)
         await db.flush()
         return product
 
-    async def get_by_id(self, db: AsyncSession, product_id: UUID,) -> Product | None:
+    async def get_by_id(
+        self,
+        db: AsyncSession,
+        product_id: UUID,
+    ) -> Product | None:
 
-        result = await db.execute(
-            select(Product).where(Product.id == product_id)
-        )
+        result = await db.execute(select(Product).where(Product.id == product_id))
 
         return result.scalar_one_or_none()
 
-    async def decrement_stock(self, db: AsyncSession, product_id: UUID, quantity: int,) -> Product | None:
+    async def decrement_stock(
+        self,
+        db: AsyncSession,
+        product_id: UUID,
+        quantity: int,
+    ) -> Product | None:
         """
         Atomically decrement product stock if sufficient stock is available.
 
@@ -40,9 +51,7 @@ class ProductRepository:
                 Product.is_active.is_(True),
                 Product.stock_quantity >= quantity,
             )
-            .values(
-                stock_quantity=Product.stock_quantity - quantity
-            )
+            .values(stock_quantity=Product.stock_quantity - quantity)
             .returning(Product)
             .execution_options(synchronize_session="fetch")
         )
@@ -68,9 +77,7 @@ class ProductRepository:
         statement = (
             update(Product)
             .where(Product.id == product_id)
-            .values(
-                stock_quantity=Product.stock_quantity + quantity
-            )
+            .values(stock_quantity=Product.stock_quantity + quantity)
             .returning(Product.id)
             .execution_options(synchronize_session="fetch")
         )
@@ -79,40 +86,46 @@ class ProductRepository:
 
         return result.scalar_one_or_none() is not None
 
-    async def get_by_slug(self, db: AsyncSession, slug: str,)  -> Product | None:
+    async def get_by_slug(
+        self,
+        db: AsyncSession,
+        slug: str,
+    ) -> Product | None:
 
-        result = await db.execute(
-            select(Product).where(Product.slug == slug)
-        )
-
-        return result.scalar_one_or_none()
-
-    async def get_by_sku(self, db: AsyncSession, sku: str,) -> Product | None:
-
-        result = await db.execute(
-            select(Product).where(Product.sku == sku)
-        )
+        result = await db.execute(select(Product).where(Product.slug == slug))
 
         return result.scalar_one_or_none()
 
-    async def get_by_name(self, db: AsyncSession, name: str,) -> Product | None:
+    async def get_by_sku(
+        self,
+        db: AsyncSession,
+        sku: str,
+    ) -> Product | None:
 
-        result = await db.execute(
-            select(Product).where(Product.name == name)
-        )
+        result = await db.execute(select(Product).where(Product.sku == sku))
+
+        return result.scalar_one_or_none()
+
+    async def get_by_name(
+        self,
+        db: AsyncSession,
+        name: str,
+    ) -> Product | None:
+
+        result = await db.execute(select(Product).where(Product.name == name))
 
         return result.scalar_one_or_none()
 
     async def get_all(
-            self,
-            db: AsyncSession,
-            skip: int = 0,
-            limit: int = 10,
-            category_id: UUID | None = None,
-            min_price: Decimal | None = None,
-            max_price: Decimal | None = None,
-            search: str | None = None,
-            sort: str | None = None,
+        self,
+        db: AsyncSession,
+        skip: int = 0,
+        limit: int = 10,
+        category_id: UUID | None = None,
+        min_price: Decimal | None = None,
+        max_price: Decimal | None = None,
+        search: str | None = None,
+        sort: str | None = None,
     ) -> list[Product]:
 
         query = self._build_query(
@@ -136,9 +149,7 @@ class ProductRepository:
             if field in sort_columns:
                 column = sort_columns[field]
 
-                query = query.order_by(
-                    column.desc() if descending else column.asc()
-                )
+                query = query.order_by(column.desc() if descending else column.asc())
         else:
             query = query.order_by(Product.created_at.desc())
 
@@ -147,27 +158,35 @@ class ProductRepository:
 
         return list(result.scalars().all())
 
-    async def update(self, db: AsyncSession, product: Product,) -> Product:
+    async def update(
+        self,
+        db: AsyncSession,
+        product: Product,
+    ) -> Product:
 
         await db.flush()
         return product
 
-    async def delete(self, db: AsyncSession, product: Product,) -> Product:
+    async def delete(
+        self,
+        db: AsyncSession,
+        product: Product,
+    ) -> Product:
 
         product.is_active = False
         await db.flush()
         return product
 
     async def count(
-            self,
-            db: AsyncSession,
-            category_id: UUID | None = None,
-            min_price: Decimal | None = None,
-            max_price: Decimal | None = None,
-            search: str | None = None,
+        self,
+        db: AsyncSession,
+        category_id: UUID | None = None,
+        min_price: Decimal | None = None,
+        max_price: Decimal | None = None,
+        search: str | None = None,
     ) -> int:
 
-        query  = self._build_query(
+        query = self._build_query(
             db=db,
             category_id=category_id,
             min_price=min_price,
@@ -181,14 +200,13 @@ class ProductRepository:
         return result.scalar_one()
 
     def _build_query(
-            self,
-            db: AsyncSession,
-            category_id: UUID | None = None,
-            min_price: Decimal | None = None,
-            max_price: Decimal | None = None,
-            search: str | None = None,
+        self,
+        db: AsyncSession,
+        category_id: UUID | None = None,
+        min_price: Decimal | None = None,
+        max_price: Decimal | None = None,
+        search: str | None = None,
     ):
-
         """
             _build_query()
                 │

@@ -1,7 +1,6 @@
 import asyncio
-
-from uuid import uuid4
 import hashlib
+from uuid import uuid4
 
 import pytest
 
@@ -16,15 +15,14 @@ async def redis_client(app_lifespan):
     # Keep app_lifespan as a parameter so startup runs first!
     return app.state.redis
 
+
 @pytest.fixture
 async def rate_limit_cleanup(redis_client):
     """Track and clean up rate-limit keys created by a test."""
     tracked_keys = set()
 
     def track(identifier: str, scope: str):
-        identifier_hash = hashlib.sha256(
-            identifier.encode("utf-8")
-        ).hexdigest()
+        identifier_hash = hashlib.sha256(identifier.encode("utf-8")).hexdigest()
 
         base_key = f"rate_limit:{scope}:{identifier_hash}"
         tracked_keys.add(base_key)
@@ -33,14 +31,11 @@ async def rate_limit_cleanup(redis_client):
 
     # Automatically clean up after the test finishes.
     for base_key in tracked_keys:
-        keys = [
-            key async for key in redis_client.scan_iter(
-                match=f"{base_key}:*"
-            )
-        ]
+        keys = [key async for key in redis_client.scan_iter(match=f"{base_key}:*")]
 
         if keys:
             await redis_client.delete(*keys)
+
 
 @pytest.mark.anyio
 async def test_rate_limit_allows_requests_up_to_limit(
@@ -81,6 +76,7 @@ async def test_rate_limit_allows_requests_up_to_limit(
     assert estimated == 5
     assert reset_after > 0
     assert retry_after > 0
+
 
 @pytest.mark.anyio
 async def test_rate_limits_are_isolated_by_identifier(
@@ -137,6 +133,7 @@ async def test_rate_limits_are_isolated_by_identifier(
 
     assert result_b_second[0] is False
 
+
 @pytest.mark.anyio
 async def test_rate_limit_handles_concurrent_requests(
     redis_client,
@@ -164,16 +161,13 @@ async def test_rate_limit_handles_concurrent_requests(
         ]
     )
 
-    allowed_requests = sum(
-        1 for result in results if result[0]
-    )
+    allowed_requests = sum(1 for result in results if result[0])
 
-    rejected_requests = sum(
-        1 for result in results if not result[0]
-    )
+    rejected_requests = sum(1 for result in results if not result[0])
 
     assert allowed_requests == limit
     assert rejected_requests == total_requests - limit
+
 
 @pytest.mark.anyio
 async def test_retry_after_when_previous_bucket_causes_rejection(
@@ -187,9 +181,7 @@ async def test_retry_after_when_previous_bucket_causes_rejection(
 
     rate_limit_cleanup(identifier, scope)
 
-    identifier_hash = hashlib.sha256(
-        identifier.encode("utf-8")
-    ).hexdigest()
+    identifier_hash = hashlib.sha256(identifier.encode("utf-8")).hexdigest()
 
     base_key = f"rate_limit:{scope}:{identifier_hash}"
 
@@ -213,20 +205,19 @@ async def test_retry_after_when_previous_bucket_causes_rejection(
         ex=window_seconds * 2,
     )
 
-    allowed, estimated, window_reset_after, retry_after = (
-        await check_rate_limit(
-            redis_client,
-            identifier=identifier,
-            scope=scope,
-            limit=limit,
-            window_seconds=window_seconds,
-        )
+    allowed, estimated, window_reset_after, retry_after = await check_rate_limit(
+        redis_client,
+        identifier=identifier,
+        scope=scope,
+        limit=limit,
+        window_seconds=window_seconds,
     )
 
     assert allowed is False
     assert estimated > limit - 1
     assert retry_after > 0
     assert retry_after < window_reset_after
+
 
 @pytest.mark.anyio
 async def test_retry_after_when_current_bucket_causes_rejection(
@@ -240,9 +231,7 @@ async def test_retry_after_when_current_bucket_causes_rejection(
 
     rate_limit_cleanup(identifier, scope)
 
-    identifier_hash = hashlib.sha256(
-        identifier.encode("utf-8")
-    ).hexdigest()
+    identifier_hash = hashlib.sha256(identifier.encode("utf-8")).hexdigest()
 
     base_key = f"rate_limit:{scope}:{identifier_hash}"
 
@@ -260,14 +249,12 @@ async def test_retry_after_when_current_bucket_causes_rejection(
         ex=window_seconds * 2,
     )
 
-    allowed, estimated, window_reset_after, retry_after = (
-        await check_rate_limit(
-            redis_client,
-            identifier=identifier,
-            scope=scope,
-            limit=limit,
-            window_seconds=window_seconds,
-        )
+    allowed, estimated, window_reset_after, retry_after = await check_rate_limit(
+        redis_client,
+        identifier=identifier,
+        scope=scope,
+        limit=limit,
+        window_seconds=window_seconds,
     )
 
     assert allowed is False
@@ -277,6 +264,7 @@ async def test_retry_after_when_current_bucket_causes_rejection(
     # We must wait for the current bucket to end
     # and then for its weighted contribution to decrease.
     assert retry_after > window_reset_after
+
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
@@ -318,6 +306,7 @@ async def test_rate_limit_rejects_invalid_windows(
             window_seconds=window_seconds,
         )
 
+
 @pytest.mark.anyio
 async def test_rate_limit_counter_has_expiration(
     redis_client,
@@ -337,9 +326,7 @@ async def test_rate_limit_counter_has_expiration(
         window_seconds=window_seconds,
     )
 
-    identifier_hash = hashlib.sha256(
-        identifier.encode("utf-8")
-    ).hexdigest()
+    identifier_hash = hashlib.sha256(identifier.encode("utf-8")).hexdigest()
 
     base_key = f"rate_limit:{scope}:{identifier_hash}"
 
@@ -353,6 +340,7 @@ async def test_rate_limit_counter_has_expiration(
 
     assert ttl > 0
     assert ttl <= window_seconds * 2
+
 
 @pytest.mark.anyio
 async def test_login_endpoint_enforces_rate_limit(
@@ -375,10 +363,7 @@ async def test_login_endpoint_enforces_rate_limit(
     }
 
     # Register a user using a separate IP.
-    async with await client_factory(
-        client=(user_ip, 12345)
-    ) as register_client:
-
+    async with await client_factory(client=(user_ip, 12345)) as register_client:
         register_response = await register_client.post(
             "/api/v1/auth/register",
             json=user_payload,
@@ -389,10 +374,7 @@ async def test_login_endpoint_enforces_rate_limit(
     login_limit = settings.RATE_LIMIT_LOGIN_REQUESTS
 
     # Perform requests up to the configured login limit.
-    async with await client_factory(
-        client=(login_ip, 12345)
-    ) as login_client:
-
+    async with await client_factory(client=(login_ip, 12345)) as login_client:
         for _ in range(login_limit):
             response = await login_client.post(
                 "/api/v1/auth/login",
@@ -415,9 +397,9 @@ async def test_login_endpoint_enforces_rate_limit(
 
     assert rejected_response.status_code == 429
 
-    assert rejected_response.headers[
-        "content-type"
-    ].startswith("application/problem+json")
+    assert rejected_response.headers["content-type"].startswith(
+        "application/problem+json"
+    )
 
     assert int(rejected_response.headers["Retry-After"]) > 0
 
@@ -426,6 +408,7 @@ async def test_login_endpoint_enforces_rate_limit(
     assert error_data["status"] == 429
     assert error_data["code"] == "RATE_LIMIT_EXCEEDED"
     assert error_data["instance"] == "/api/v1/auth/login"
+
 
 @pytest.mark.anyio
 async def test_register_endpoint_enforces_rate_limit(
@@ -440,10 +423,7 @@ async def test_register_endpoint_enforces_rate_limit(
 
     register_limit = settings.RATE_LIMIT_REGISTER_REQUESTS
 
-    async with await client_factory(
-        client=(client_ip, 12345)
-    ) as register_client:
-
+    async with await client_factory(client=(client_ip, 12345)) as register_client:
         # Requests within the configured limit should succeed.
         for _ in range(register_limit):
             user_payload = {
@@ -473,9 +453,9 @@ async def test_register_endpoint_enforces_rate_limit(
 
     assert rejected_response.status_code == 429
 
-    assert rejected_response.headers[
-        "content-type"
-    ].startswith("application/problem+json")
+    assert rejected_response.headers["content-type"].startswith(
+        "application/problem+json"
+    )
 
     assert int(rejected_response.headers["Retry-After"]) > 0
 

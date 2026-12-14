@@ -3,7 +3,6 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from jose import JWTError, jwt
-
 from pwdlib import PasswordHash
 from pwdlib.hashers.argon2 import Argon2Hasher
 from pwdlib.hashers.bcrypt import BcryptHasher
@@ -24,6 +23,7 @@ def hash_password(password: str) -> str:
     """Hash a password using the preferred Argon2id algorithm."""
     return password_hasher.hash(password)
 
+
 def verify_password_and_update(
     plain_password: str,
     hashed_password: str,
@@ -38,6 +38,7 @@ def verify_password_and_update(
         plain_password,
         hashed_password,
     )
+
 
 def create_access_token(data: Mapping[str, Any]) -> str:
     if not isinstance(data.get("sub"), str) or not data["sub"].strip():
@@ -87,9 +88,7 @@ def get_security_headers(scheme: str) -> dict[str, str]:
         "X-Content-Type-Options": "nosniff",
         "X-Frame-Options": "DENY",
         "Referrer-Policy": "strict-origin-when-cross-origin",
-        "Permissions-Policy": (
-            "geolocation=(), camera=(), microphone=()"
-        ),
+        "Permissions-Policy": ("geolocation=(), camera=(), microphone=()"),
     }
 
     if scheme == "https":

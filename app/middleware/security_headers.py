@@ -1,4 +1,5 @@
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
 from app.core.security import get_security_headers
 
 
@@ -32,11 +33,11 @@ class SecurityHeadersMiddleware:
         async def send_with_security_headers(message: Message) -> None:
 
             if message["type"] == "http.response.start":
-
                 headers = [
                     (name, value)
                     for name, value in message.get("headers", [])
-                    if name.lower() not in {
+                    if name.lower()
+                    not in {
                         b"x-content-type-options",
                         b"x-frame-options",
                         b"referrer-policy",
@@ -45,9 +46,7 @@ class SecurityHeadersMiddleware:
                     }
                 ]
 
-                security_headers = get_security_headers(
-                    scope.get("scheme", "http")
-                )
+                security_headers = get_security_headers(scope.get("scheme", "http"))
 
                 headers.extend(
                     (name.lower().encode("latin-1"), value.encode("latin-1"))

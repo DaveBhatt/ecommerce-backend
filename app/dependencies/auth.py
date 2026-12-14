@@ -8,7 +8,6 @@ from app.core.security import verify_access_token
 from app.database.session import get_async_db
 from app.repositories.user_repository import user_repository
 
-
 security = HTTPBearer()
 
 
@@ -27,7 +26,7 @@ async def get_current_user(
         payload = verify_access_token(token)
         user_id = UUID(payload["sub"])
 
-    except (ValueError, KeyError, TypeError):
+    except ValueError, KeyError, TypeError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authentication credentials",

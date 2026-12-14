@@ -5,16 +5,15 @@ from sqlalchemy import ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
-from app.models.base import UUIDMixin, TimestampMixin
+from app.models.base import TimestampMixin, UUIDMixin
 
 if TYPE_CHECKING:
     # TYPE_CHECKING avoids circular imports while still giving type hints.
-    from app.models.user import User
     from app.models.cart_item import CartItem
+    from app.models.user import User
 
 
 class Cart(UUIDMixin, TimestampMixin, Base):
-
     __tablename__ = "carts"
 
     user_id: Mapped[UUID] = mapped_column(
@@ -34,5 +33,5 @@ class Cart(UUIDMixin, TimestampMixin, Base):
     cart_items: Mapped[list["CartItem"]] = relationship(
         "CartItem",
         back_populates="cart",
-        cascade="all, delete-orphan"    # If cart is deleted, we delete the cart items.
+        cascade="all, delete-orphan",  # If cart is deleted, we delete the cart items.
     )

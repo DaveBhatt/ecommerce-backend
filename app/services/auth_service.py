@@ -1,23 +1,32 @@
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.core.security import hash_password, verify_password_and_update, create_access_token
 
+from app.core.security import (
+    create_access_token,
+    hash_password,
+    verify_password_and_update,
+)
+from app.exceptions.auth import (
+    EmailAlreadyExistsError,
+    InvalidCredentialsError,
+    UsernameAlreadyExistsError,
+)
 from app.models.user import User
-from app.models.role import Role
 from app.models.user_role import UserRole
-
-from app.repositories.user_repository import UserRepository, user_repository
 from app.repositories.role_repository import RoleRepository, role_repository
-from app.repositories.user_role_repository import UserRoleRepository, user_role_repository
-
+from app.repositories.user_repository import UserRepository, user_repository
+from app.repositories.user_role_repository import (
+    UserRoleRepository,
+    user_role_repository,
+)
 from app.schemas import UserCreate
-from app.exceptions.auth import EmailAlreadyExistsError, UsernameAlreadyExistsError, InvalidCredentialsError
+
 
 class AuthService:
-
-    def __init__(self,
-                 user_repository: UserRepository,
-                 role_repository: RoleRepository,
-                 user_role_repository: UserRoleRepository,
+    def __init__(
+        self,
+        user_repository: UserRepository,
+        role_repository: RoleRepository,
+        user_role_repository: UserRoleRepository,
     ):
         self.user_repository = user_repository
         self.role_repository = role_repository
@@ -99,14 +108,16 @@ class AuthService:
         email: str,
         password: str,
     ) -> str:
-
         """This method:
         looks up the user
         verifies the password
         creates a JWT
         returns the token"""
 
-        user = await self.user_repository.get_by_email(db, email,)
+        user = await self.user_repository.get_by_email(
+            db,
+            email,
+        )
 
         if user is None:
             raise InvalidCredentialsError()

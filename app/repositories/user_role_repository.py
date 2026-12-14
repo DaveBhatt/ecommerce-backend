@@ -4,7 +4,6 @@ from app.models.user_role import UserRole
 
 
 class UserRoleRepository:
-
     async def create(
         self,
         db: AsyncSession,

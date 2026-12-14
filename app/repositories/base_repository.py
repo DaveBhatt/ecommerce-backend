@@ -5,8 +5,8 @@ from app.database.base import Base
 ModelType = TypeVar("ModelType", bound=Base)
 """ModelType can be any SQLAlchemy model that inherits from Base."""
 
+
 class BaseRepository(Generic[ModelType]):
-    
     def __init__(self, model: type[ModelType]):
         self.model = model
 

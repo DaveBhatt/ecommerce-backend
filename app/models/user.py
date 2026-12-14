@@ -1,15 +1,16 @@
 from typing import TYPE_CHECKING
 
-from sqlalchemy import String, Boolean
+from sqlalchemy import Boolean, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
-from app.models.base import UUIDMixin, TimestampMixin
+from app.models.base import TimestampMixin, UUIDMixin
 
 if TYPE_CHECKING:
     from app.models.cart import Cart
     from app.models.order import Order
     from app.models.user_role import UserRole
+
 
 class User(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "users"
@@ -46,7 +47,7 @@ class User(UUIDMixin, TimestampMixin, Base):
     cart: Mapped["Cart"] = relationship(
         "Cart",
         back_populates="user",
-        uselist=False,  # this tells SQLAlchemy this is a one-to-one relationship. 
+        uselist=False,  # this tells SQLAlchemy this is a one-to-one relationship.
     )
 
     orders: Mapped["Order"] = relationship(
