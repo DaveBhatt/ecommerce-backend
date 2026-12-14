@@ -11,7 +11,7 @@ RUN groupadd --system app && \
     useradd --system --gid app --create-home app
 
 # Install production dependencies separately for better layer caching.
-COPY requirements-prod.txt .
+COPY requirements.txt requirements-prod.txt ./
 RUN pip install --no-cache-dir -r requirements-prod.txt
 
 # Copy application source and Alembic configuration.

@@ -1,18 +1,1 @@
-﻿alembic==1.18.5
-asyncpg==0.32.0
-cryptography==49.0.0
-fastapi==0.139.0
-psycopg2-binary==2.9.12
-pwdlib[argon2]==0.3.0
-pydantic==2.13.4
-pydantic-settings==2.14.2
-python-dotenv==1.2.2
-python-jose==3.5.0
-python-multipart==0.0.32
-python-slugify==8.0.4
-redis==8.2.0
-SQLAlchemy==2.0.51
-structlog==26.1.0
-uvicorn==0.51.0
-email-validator==2.3.0
-bcrypt==5.0.0
+﻿-r requirements.txt

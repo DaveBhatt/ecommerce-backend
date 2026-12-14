@@ -45,7 +45,6 @@ redis_data/
 # Development and testing files
 tests/
 pytest.ini
-requirements.txt
 
 # Docker Compose configuration is not needed inside the image
 docker-compose*.yml

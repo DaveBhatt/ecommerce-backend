@@ -1,0 +1,11 @@
+-r requirements.txt
+
+# Testing
+asgi-lifespan==2.1.0
+coverage==7.15.2
+httpx==0.28.1
+pytest==9.1.1
+pytest-cov==7.1.0
+
+# Code quality
+ruff==0.17.7
