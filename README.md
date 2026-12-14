@@ -1,212 +1,334 @@
 # E-commerce Backend API
 
-A production-oriented REST API for an e-commerce platform, built with **Python, FastAPI, PostgreSQL, and SQLAlchemy 2.0 Async ORM**. The project demonstrates layered backend architecture, JWT-based authentication, database migrations, inventory-aware cart and order workflows, standardized API errors, and integration testing.
+A production-oriented asynchronous REST API for an e-commerce platform, built with **Python, FastAPI, PostgreSQL, SQLAlchemy 2.0, and Redis**.
 
-![Python](https://img.shields.io/badge/Python-3.14-3776AB?style=flat-square&logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?style=flat-square&logo=fastapi&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Database-4169E1?style=flat-square&logo=postgresql&logoColor=white)
-![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00?style=flat-square)
-![Alembic](https://img.shields.io/badge/Alembic-Migrations-6BA81E?style=flat-square)
-![Pydantic](https://img.shields.io/badge/Pydantic-v2-E92063?style=flat-square&logo=pydantic&logoColor=white)
-![asyncpg](https://img.shields.io/badge/asyncpg-Async%20PostgreSQL-336791?style=flat-square)
-![JWT](https://img.shields.io/badge/JWT-Bearer%20Authentication-000000?style=flat-square&logo=jsonwebtokens&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-Containerization-2496ED?style=flat-square&logo=docker&logoColor=white)
-![Pytest](https://img.shields.io/badge/Pytest-Testing-0A9EDC?style=flat-square&logo=pytest&logoColor=white)
-![HTTPX](https://img.shields.io/badge/HTTPX-Async%20HTTP%20Client-333333?style=flat-square)
-![Git](https://img.shields.io/badge/Git-Version%20Control-F05032?style=flat-square&logo=git&logoColor=white)
+The project focuses on backend engineering practices used in real-world applications: asynchronous database access, authentication, role-based authorization, inventory management, transaction safety, rate limiting, structured logging, automated testing, and containerized deployment.
 
-> **Test status:** The latest test run reported in the project development notes was **94 passing tests** and **86% overall coverage**. Update these figures whenever you run a newer full test and coverage report.
+[![Python](https://img.shields.io/badge/Python-3.14-blue?logo=python)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.139-009688?logo=fastapi)](https://fastapi.tiangolo.com/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql)](https://www.postgresql.org/)
+[![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-D71F00)](https://www.sqlalchemy.org/)
+[![Redis](https://img.shields.io/badge/Redis-8-DC382D?logo=redis)](https://redis.io/)
+[![Docker](https://img.shields.io/badge/Docker-Containerized-2496ED?logo=docker)](https://www.docker.com/)
 
----
+## Project Highlights
 
-## Contents
+- **288 passing tests**
+- **95% test coverage**
+- Fully asynchronous FastAPI endpoints and SQLAlchemy database operations.
+- JWT-based authentication and database-backed role-based access control.
+- Argon2id password hashing with legacy bcrypt hash migration.
+- Redis-backed authentication rate limiting.
+- Transaction-safe cart and order operations.
+- Inventory validation and stock restoration on order cancellation.
+- Standardized API errors using RFC 9457 Problem Details.
+- Structured request logging and request ID tracing.
+- HTTP security headers and configurable CORS.
+- PostgreSQL migrations with Alembic.
+- Docker-based development and production configurations.
+- GitHub Actions CI workflow with linting, formatting, migration checks, and automated tests.
 
-- [Overview](#overview)
-- [Features](#features)
-- [Technology Stack](#technology-stack)
-- [Architecture](#architecture)
-- [Database Design](#database-design)
-- [Project Structure](#project-structure)
-- [API Overview](#api-overview)
-- [Getting Started](#getting-started)
-- [Environment Configuration](#environment-configuration)
-- [Database Migrations](#database-migrations)
-- [Running the API](#running-the-api)
-- [Running Tests](#running-tests)
-- [API Documentation](#api-documentation)
-- [Error Handling](#error-handling)
-- [Development Notes](#development-notes)
-
-## Overview
-
-The E-commerce Backend API provides the backend functionality required by a typical online store. It exposes versioned REST endpoints for user authentication, product and category operations, shopping carts, and order processing.
-
-The codebase is organized into API, service, repository, and persistence layers. Asynchronous database access is implemented with SQLAlchemy 2.0 and `asyncpg`, while Alembic manages schema migrations.
-
-## Features
-
-- **Authentication:** User registration and login with JWT Bearer access tokens.
-- **User operations:** Authenticated user profile access.
-- **Product management:** Product creation, retrieval, updates, soft deletion, filtering, searching, sorting, and pagination.
-- **Category management:** Category creation, retrieval, updates, listing, and soft deletion.
-- **Shopping cart:** Add products, update quantities, remove items, and clear a cart.
-- **Cart validation:** Checks product availability and stock limits, including combined quantities for an existing cart item.
-- **Order processing:** Order creation, retrieval, listing, cancellation, and inventory-related business rules.
-- **Inventory handling:** Stock validation during cart and order workflows, with inventory restoration on order cancellation.
-- **API validation:** Pydantic request and response schemas.
-- **Consistent errors:** RFC 9457 Problem Details responses using `application/problem+json`.
-- **Database migrations:** Version-controlled schema changes with Alembic.
-- **Automated tests:** Async API integration tests using pytest and HTTPX.
-- **Containerized database:** PostgreSQL development environment using Docker Compose.
-
-## Technology Stack
-
-| Area | Technology |
-|---|---|
-| Language | Python |
-| API framework | FastAPI |
-| Database | PostgreSQL |
-| ORM | SQLAlchemy 2.0 Async ORM |
-| Async PostgreSQL driver | asyncpg |
-| Data validation / settings | Pydantic v2 / pydantic-settings |
-| Migrations | Alembic |
-| Authentication | JWT Bearer tokens |
-| Testing | pytest, HTTPX, AnyIO |
-| Coverage | pytest-cov |
-| Containers | Docker, Docker Compose |
-| Version control | Git |
+*Test and coverage figures represent the latest verified local test run.*
 
 ## Architecture
 
-The application follows a layered architecture. HTTP concerns are handled by the API routers, business rules live in services, and repositories encapsulate database queries. SQLAlchemy models map application entities to PostgreSQL tables.
+The application follows a layered architecture that separates HTTP handling, business logic, database access, and persistence.
 
 ```mermaid
 flowchart TB
-    Client["Client / API Consumer"]
+    Client[API Client]
+    API[FastAPI Application]
+    Middleware[Request Logging / Security Headers]
+    Router[API v1 Routers]
+    Dependencies[Authentication / Authorization / Rate Limiting]
+    Services[Service Layer]
+    Repositories[Repository Layer]
+    PostgreSQL[(PostgreSQL)]
+    Redis[(Redis)]
 
-    subgraph FastAPI["FastAPI Application"]
-        direction TB
-        Router["API Layer<br/>Versioned Routers"]
-        Schemas["Pydantic Schemas<br/>Request and Response Validation"]
-        Dependencies["Dependencies<br/>JWT Authentication and DB Session"]
-        Services["Service Layer<br/>Business Rules and Workflows"]
-        Repositories["Repository Layer<br/>Database Queries"]
-    end
-
-    subgraph Persistence["Persistence"]
-        Models["SQLAlchemy ORM Models"]
-        PostgreSQL[("PostgreSQL")]
-    end
-
-    Alembic["Alembic<br/>Schema Migrations"]
-
-    Client --> Router
-    Router -.-> Schemas
-    Router -.-> Dependencies
-    Router --> Services
+    Client --> API
+    API --> Middleware
+    Middleware --> Router
+    Router --> Dependencies
+    Dependencies --> Services
+    Dependencies --> Redis
     Services --> Repositories
-    Repositories --> Models
-    Models --> PostgreSQL
-    Alembic --> PostgreSQL
-
-    classDef api fill:#dbeafe,stroke:#2563eb,color:#111827
-    classDef service fill:#dcfce7,stroke:#16a34a,color:#111827
-    classDef data fill:#fef3c7,stroke:#d97706,color:#111827
-    classDef storage fill:#ede9fe,stroke:#7c3aed,color:#111827
-
-    class Router,Schemas,Dependencies api
-    class Services service
-    class Repositories,Models data
-    class PostgreSQL,Alembic storage
+    Repositories --> PostgreSQL
 ```
 
-### Layer responsibilities
+### Main architectural responsibilities
 
-| Layer | Responsibility | Location |
-|---|---|---|
-| API | HTTP routes, status codes, and request handling | `app/api/` |
-| Schemas | Request validation and response serialization | `app/schemas/` |
-| Dependencies | Authentication and dependency injection | `app/dependencies/` |
-| Services | Business logic and workflow coordination | `app/services/` |
-| Repositories | Database access and query operations | `app/repositories/` |
-| Models | SQLAlchemy ORM entities and relationships | `app/models/` |
-| Database | Async engine, sessions, and declarative base | `app/database/` |
-| Migrations | Database schema versioning | `migrations/` |
+| Layer | Responsibility |
+|---|---|
+| API | HTTP routes, request handling, and response schemas |
+| Dependencies | Authentication, authorization, database access, and rate limiting |
+| Services | Business rules and transaction orchestration |
+| Repositories | Asynchronous database queries and persistence |
+| Models | SQLAlchemy ORM entities |
+| Schemas | Pydantic request and response validation |
+| Core | Configuration, security, logging, and Redis client |
+| Middleware | Request tracing and security response headers |
+| Migrations | Database schema versioning through Alembic |
+
+## Technology Stack
+
+| Category | Technologies |
+|---|---|
+| Language | Python 3.14 |
+| API Framework | FastAPI |
+| Database | PostgreSQL 18 |
+| ORM | SQLAlchemy 2.0 Async ORM |
+| Database Migrations | Alembic |
+| Validation | Pydantic v2 |
+| Authentication | JWT |
+| Password Hashing | Argon2id, bcrypt compatibility |
+| Authorization | Database-backed RBAC |
+| Rate Limiting | Redis, atomic Lua script |
+| Logging | Structlog |
+| Testing | Pytest, HTTPX, pytest-cov |
+| Code Quality | Ruff |
+| Containerization | Docker, Docker Compose |
+| CI | GitHub Actions |
+
+## Features
+
+### Authentication and Security
+
+- User registration and login.
+- JWT access-token authentication.
+- Secure password hashing using Argon2id.
+- Automatic upgrade of legacy bcrypt password hashes after successful authentication.
+- Active-user validation.
+- Database-backed role-based authorization.
+- Protected administrative order operations.
+- Redis-backed authentication rate limiting.
+- Configurable CORS.
+- Security response headers.
+- Request ID generation and structured request logging.
+- Environment-based application configuration.
+
+### Product and Category Management
+
+- Create, retrieve, update, and delete products.
+- Create, retrieve, update, and delete categories.
+- Product and category validation.
+- Product listing and filtering support.
+
+### Shopping Cart
+
+- Retrieve and clear a user's cart.
+- Add products to the cart.
+- Update cart item quantities.
+- Remove cart items.
+- Validate requested quantities against available inventory.
+- Maintain user-specific cart ownership.
+
+### Order Management
+
+- Create orders from cart contents.
+- Retrieve user orders.
+- Retrieve individual orders with ownership checks.
+- Administrative order listing.
+- Administrative order status updates.
+- Cancel eligible orders.
+- Restore inventory when an order is cancelled.
+- Transaction-aware order and inventory operations.
+
+### API Error Handling
+
+The API uses **RFC 9457 Problem Details** for standardized error responses.
+
+Errors are represented with consistent fields such as:
+
+- `type`
+- `title`
+- `status`
+- `detail`
+- `instance`
+
+This provides a predictable error contract for API clients.
+
+### Rate Limiting
+
+Authentication endpoints use Redis-backed rate limiting.
+
+The implementation uses an atomic Lua script with a weighted two-bucket sliding-window approximation. Redis server time is used for consistent time calculations across application instances.
+
+Rate limits are configurable through environment variables.
 
 ## Database Design
 
-The database is organized around users, catalog data, carts, and orders. The following relationship diagram is a high-level view of the principal entities; it is not intended to replace the SQLAlchemy models or Alembic migration definitions.
+The database includes the following main entities:
+
+- Users
+- Roles
+- User roles
+- Categories
+- Products
+- Carts
+- Cart items
+- Orders
+- Order items
 
 ```mermaid
 erDiagram
-    USER {
-        UUID id PK
+    USERS ||--o{ USER_ROLES : assigned
+    ROLES ||--o{ USER_ROLES : contains
+    USERS ||--o{ CARTS : owns
+    CARTS ||--o{ CART_ITEMS : contains
+    PRODUCTS ||--o{ CART_ITEMS : referenced
+    CATEGORIES ||--o{ PRODUCTS : categorizes
+    USERS ||--o{ ORDERS : places
+    ORDERS ||--|{ ORDER_ITEMS : contains
+    PRODUCTS ||--o{ ORDER_ITEMS : referenced
+
+    USERS {
+        uuid id PK
         string email
-        string username
         string hashed_password
         boolean is_active
     }
 
-    CATEGORY {
-        UUID id PK
+    ROLES {
+        uuid id PK
         string name
+        string description
     }
 
-    PRODUCT {
-        UUID id PK
-        UUID category_id FK
+    USER_ROLES {
+        uuid user_id PK, FK
+        uuid role_id PK, FK
+        datetime assigned_at
+    }
+
+    CATEGORIES {
+        uuid id PK
         string name
-        string sku
+        string slug
+    }
+
+    PRODUCTS {
+        uuid id PK
+        string name
         decimal price
-        integer stock_quantity
-        boolean is_active
+        integer stock
+        uuid category_id FK
     }
 
-    CART {
-        UUID id PK
-        UUID user_id FK
+    CARTS {
+        uuid id PK
+        uuid user_id FK
     }
 
-    CART_ITEM {
-        UUID id PK
-        UUID cart_id FK
-        UUID product_id FK
+    CART_ITEMS {
+        uuid id PK
+        uuid cart_id FK
+        uuid product_id FK
         integer quantity
     }
 
-    ORDER {
-        UUID id PK
-        UUID user_id FK
+    ORDERS {
+        uuid id PK
+        uuid user_id FK
+        string status
     }
 
-    ORDER_ITEM {
-        UUID id PK
-        UUID order_id FK
-        UUID product_id FK
+    ORDER_ITEMS {
+        uuid id PK
+        uuid order_id FK
+        uuid product_id FK
         integer quantity
+        decimal unit_price
     }
-
-    USER ||--o| CART : owns
-    USER ||--o{ ORDER : places
-    CATEGORY ||--o{ PRODUCT : categorizes
-    CART ||--o{ CART_ITEM : contains
-    PRODUCT ||--o{ CART_ITEM : referenced_by
-    ORDER ||--|{ ORDER_ITEM : contains
-    PRODUCT ||--o{ ORDER_ITEM : referenced_by
 ```
 
-### Relationship summary
+Database schema changes are managed through Alembic migrations.
 
-- A user has one shopping cart and can place multiple orders.
-- A category can contain multiple products.
-- A cart contains cart items; each cart item references a product.
-- An order contains order items; each order item references a product.
+## API Reference
+
+Interactive API documentation is available through Swagger UI and ReDoc when the application is running.
+
+- Swagger UI: `/docs`
+- ReDoc: `/redoc`
+- OpenAPI schema: `/openapi.json`
+
+### Health Checks
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/health` | Application and dependency health |
+| GET | `/health/live` | Liveness check |
+| GET | `/health/ready` | Readiness check |
+
+### Authentication
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/v1/auth/register` | Register a user |
+| POST | `/api/v1/auth/login` | Authenticate and obtain a token |
+
+### Categories
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/v1/categories` | List categories |
+| POST | `/api/v1/categories` | Create a category |
+| GET | `/api/v1/categories/{category_id}` | Retrieve a category |
+| PATCH | `/api/v1/categories/{category_id}` | Update a category |
+| DELETE | `/api/v1/categories/{category_id}` | Delete a category |
+
+### Users
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/v1/users/me` | Retrieve the authenticated user's profile |
+
+### Products
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/v1/products` | List products |
+| POST | `/api/v1/products` | Create a product |
+| GET | `/api/v1/products/{product_id}` | Retrieve a product |
+| PATCH | `/api/v1/products/{product_id}` | Update a product |
+| DELETE | `/api/v1/products/{product_id}` | Delete a product |
+
+### Shopping Cart
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/v1/cart` | Retrieve the current user's cart |
+| DELETE | `/api/v1/cart` | Clear the cart |
+| POST | `/api/v1/cart/items` | Add an item |
+| PATCH | `/api/v1/cart/items/{cart_item_id}` | Update an item |
+| DELETE | `/api/v1/cart/items/{cart_item_id}` | Remove an item |
+
+### Orders
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/v1/orders` | List the current user's orders |
+| POST | `/api/v1/orders` | Create an order |
+| GET | `/api/v1/orders/{order_id}` | Retrieve an order |
+| POST | `/api/v1/orders/{order_id}/cancel` | Cancel an eligible order |
+
+### Administrative Orders
+
+These endpoints require the appropriate administrative role.
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/v1/orders/admin` | List orders for administration |
+| PATCH | `/api/v1/orders/{order_id}/status` | Update an order's status |
 
 ## Project Structure
 
 ```text
-ecommerce_backend/
+ecommerce-backend/
+│
 ├── app/
+│   ├── main.py
+│   │
 │   ├── api/
 │   │   ├── responses.py
 │   │   └── v1/
@@ -217,273 +339,319 @@ ecommerce_backend/
 │   │       ├── products.py
 │   │       ├── router.py
 │   │       └── users.py
+│   │
 │   ├── core/
 │   │   ├── config.py
 │   │   ├── exception_handlers.py
 │   │   ├── logging.py
+│   │   ├── redis_client.py
 │   │   └── security.py
+│   │
 │   ├── database/
 │   │   ├── base.py
 │   │   ├── database.py
 │   │   └── session.py
+│   │
 │   ├── dependencies/
+│   │   ├── auth.py
+│   │   ├── permissions.py
+│   │   ├── rate_limit.py
+│   │   └── redis.py
+│   │
 │   ├── exceptions/
+│   ├── middleware/
 │   ├── models/
 │   ├── repositories/
 │   ├── schemas/
 │   ├── services/
-│   ├── utils/
-│   └── main.py
+│   └── utils/
+│
 ├── migrations/
+│   ├── env.py
 │   └── versions/
+│
+├── scripts/
+│   └── bootstrap_admin.py
+│
 ├── tests/
-│   ├── conftest.py
-│   ├── test_auth.py
-│   ├── test_categories.py
-│   ├── test_errors.py
-│   ├── test_health.py
-│   └── test_products.py
+│
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+│
+├── .dockerignore
 ├── .env.example
+├── .gitignore
 ├── alembic.ini
 ├── docker-compose.yml
+├── docker-compose.prod.yml
+├── Dockerfile
 ├── pytest.ini
 ├── requirements.txt
+├── requirements-dev.txt
+├── requirements-prod.txt
 └── README.md
 ```
-
-## API Overview
-
-All versioned endpoints are mounted under `/api/v1`.
-
-| Resource | Method | Endpoint | Purpose |
-|---|---|---|---|
-| Authentication | POST | `/api/v1/auth/register` | Register a user |
-| Authentication | POST | `/api/v1/auth/login` | Authenticate and obtain tokens |
-| Users | GET | `/api/v1/users/me` | Get the authenticated user's profile |
-| Products | GET | `/api/v1/products` | List and filter products |
-| Products | POST | `/api/v1/products` | Create a product |
-| Products | GET | `/api/v1/products/{product_id}` | Retrieve a product |
-| Products | PATCH | `/api/v1/products/{product_id}` | Update a product |
-| Products | DELETE | `/api/v1/products/{product_id}` | Soft-delete a product |
-| Categories | GET | `/api/v1/categories` | List categories |
-| Categories | POST | `/api/v1/categories` | Create a category |
-| Categories | GET | `/api/v1/categories/{category_id}` | Retrieve a category |
-| Categories | PATCH | `/api/v1/categories/{category_id}` | Update a category |
-| Categories | DELETE | `/api/v1/categories/{category_id}` | Soft-delete a category |
-| Cart | GET | `/api/v1/cart` | Retrieve the current user's cart |
-| Cart | POST | `/api/v1/cart/items` | Add a product to the cart |
-| Cart | PATCH | `/api/v1/cart/items/{cart_item_id}` | Update a cart item quantity |
-| Cart | DELETE | `/api/v1/cart/items/{cart_item_id}` | Remove a cart item |
-| Cart | DELETE | `/api/v1/cart` | Clear the cart |
-| Orders | POST | `/api/v1/orders` | Create an order |
-| Orders | GET | `/api/v1/orders` | List the current user's orders |
-| Orders | GET | `/api/v1/orders/{order_id}` | Retrieve an order |
-| Orders | POST | `/api/v1/orders/{order_id}/cancel` | Cancel an order |
-
-> Authentication requirements and exact request/response fields are defined by the API implementation and its OpenAPI documentation.
 
 ## Getting Started
 
 ### Prerequisites
 
-- Python 3.12 or newer (the project has been developed and tested with Python 3.14).
-- Docker Desktop with Docker Compose.
-- Git.
+Install the following:
 
-### 1. Clone the repository
+- Python 3.14
+- Docker Desktop
+- Git
+
+PostgreSQL and Redis are provided through Docker Compose for local development.
+
+### 1. Clone the Repository
 
 ```bash
 git clone https://github.com/DaveBhatt/ecommerce-backend.git
-cd ecommerce_backend
+cd ecommerce-backend
 ```
 
-### 2. Create and activate a virtual environment
-
-**Windows PowerShell**
+### 2. Create a Virtual Environment
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
-**macOS / Linux**
+### 3. Install Dependencies
 
-```bash
-python -m venv .venv
-source .venv/bin/activate
+For development, including testing and linting tools:
+
+```powershell
+pip install -r requirements-dev.txt
 ```
 
-### 3. Install dependencies
+### 4. Configure Environment Variables
 
-```bash
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-```
-
-### 4. Configure environment variables
-
-Copy the example environment file:
-
-**Windows PowerShell**
+Create your local environment file:
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-**macOS / Linux**
+Update `.env` with appropriate local database credentials and a securely generated secret key.
 
-```bash
-cp .env.example .env
-```
+Never commit `.env` or production environment files.
 
-Edit `.env` and provide values for your local database and application secrets. See [Environment Configuration](#environment-configuration).
+### 5. Start PostgreSQL and Redis
 
-### 5. Start PostgreSQL
-
-```bash
+```powershell
 docker compose up -d
 ```
 
-Check the container:
+The development Compose configuration provides:
 
-```bash
+| Service | Host port |
+|---|---:|
+| PostgreSQL | 5433 |
+| Redis | 6379 |
+
+Check service status:
+
+```powershell
 docker compose ps
 ```
 
-The local Docker Compose configuration maps PostgreSQL to host port `5433` in the development setup. If you change the mapping, update the database URL accordingly.
+### 6. Apply Database Migrations
 
-### 6. Apply database migrations
-
-```bash
+```powershell
 alembic upgrade head
 ```
 
-### 7. Start the development server
+### 7. Start the API
 
-```bash
+```powershell
 uvicorn app.main:app --reload
 ```
 
-The API should be available at:
+The API will be available at:
 
-- `http://127.0.0.1:8000`
-- Swagger UI: `http://127.0.0.1:8000/docs`
-- ReDoc: `http://127.0.0.1:8000/redoc`
-- Health check: `http://127.0.0.1:8000/health`
+```text
+http://127.0.0.1:8000
+```
+
+Open Swagger UI:
+
+```text
+http://127.0.0.1:8000/docs
+```
 
 ## Environment Configuration
 
-The application uses `pydantic-settings` to load configuration from environment variables and the local `.env` file.
+The application uses environment-based configuration.
 
-The `.env.example` file is the reference for the variables expected by the application. Typical settings include:
+Important variables include:
 
-| Variable | Description |
+| Variable | Purpose |
 |---|---|
 | `POSTGRES_DB` | PostgreSQL database name |
 | `POSTGRES_USER` | PostgreSQL username |
 | `POSTGRES_PASSWORD` | PostgreSQL password |
-| `DATABASE_URL` | SQLAlchemy async database connection URL |
-| `SECRET_KEY` | Secret used for token signing |
+| `DATABASE_URL` | Application database connection |
+| `TEST_DATABASE_URL` | Test database connection |
+| `REDIS_URL` | Redis connection URL |
+| `SECRET_KEY` | JWT signing secret |
 | `ALGORITHM` | JWT signing algorithm |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Access-token lifetime |
-| `REFRESH_TOKEN_EXPIRE_DAYS` | Refresh-token lifetime |
+| `REFRESH_TOKEN_EXPIRE_DAYS` | Reserved configuration; refresh-token functionality is not implemented yet |
+| `RATE_LIMIT_LOGIN_REQUESTS` | Login request limit |
+| `RATE_LIMIT_LOGIN_WINDOW_SECONDS` | Login rate-limit window |
+| `RATE_LIMIT_REGISTER_REQUESTS` | Registration request limit |
+| `RATE_LIMIT_REGISTER_WINDOW_SECONDS` | Registration rate-limit window |
+| `CORS_ORIGINS` | Allowed frontend origins |
+| `APP_ENV` | Application environment |
 
-Use a strong, unique secret key in local and deployed environments. Never commit `.env`, production credentials, or real secrets to version control. Keep `.env.example` populated only with safe placeholders.
+Refer to `.env.example` for the complete configuration template.
 
-For the async PostgreSQL driver, the database URL should use the `postgresql+asyncpg` SQLAlchemy dialect.
+## Testing
 
-## Database Migrations
-
-Alembic manages database schema changes.
-
-Create a new migration after modifying models:
-
-```bash
-alembic revision --autogenerate -m "describe_schema_change"
-```
-
-Review the generated migration before applying it. Then run:
-
-```bash
-alembic upgrade head
-```
-
-To view the current migration revision:
-
-```bash
-alembic current
-```
-
-## Running Tests
-
-Tests use pytest, HTTPX, and AnyIO for asynchronous API integration testing.
-
-Configure a dedicated test database using the test database URL expected by the test configuration. The test setup includes a safety check to ensure that test operations target the test database rather than the development database.
+The project uses Pytest, HTTPX, and pytest-cov.
 
 Run the full test suite:
 
-```bash
+```powershell
 pytest -v
 ```
 
 Run tests with coverage:
 
-```bash
+```powershell
 pytest --cov=app --cov-report=term-missing
 ```
 
-Run a specific test module:
+The latest verified local run:
 
-```bash
-pytest -v tests/test_auth.py
+```text
+288 passed
+95% coverage
 ```
 
-**Important:** Use a dedicated test database. The test fixtures create and clean up database tables as part of the test lifecycle. Do not point the test configuration at a database containing data you need to preserve.
+## Code Quality
 
-## API Documentation
+Ruff is used for linting and formatting checks.
 
-FastAPI generates interactive API documentation from the application's OpenAPI schema.
+Run linting:
 
-After starting the server, visit:
+```powershell
+ruff check app tests migrations
+```
 
-- Swagger UI: `/docs`
-- ReDoc: `/redoc`
+Check formatting:
 
-Protected endpoints use JWT Bearer authentication. Obtain an access token through the login endpoint and provide it through Swagger UI's **Authorize** control.
+```powershell
+ruff format --check app tests
+```
 
-## Error Handling
+Format the code:
 
-The API uses centralized exception handlers. Error responses follow **RFC 9457 Problem Details** and use the `application/problem+json` media type.
+```powershell
+ruff format app tests
+```
 
-This provides a consistent structure for communicating HTTP errors and application-specific error codes to API clients.
+## Database Migrations
 
-## Development Notes
+Apply all migrations:
 
-- Keep business rules in the service layer rather than placing them in route handlers.
-- Keep database query logic in repositories.
-- Validate incoming data and serialize responses through Pydantic schemas.
-- Use Alembic migrations for database schema changes.
-- Add or update automated tests when changing application behavior.
-- Never commit `.env`, credentials, access tokens, or other secrets.
+```powershell
+alembic upgrade head
+```
 
+Check the current migration:
 
-## Project Goals
+```powershell
+alembic current
+```
 
-The goal is to build a production-oriented e-commerce backend that demonstrates practical Python backend engineering and the ability to design, develop, test, and deploy scalable REST APIs.
+Check whether model changes require a migration:
 
-Key engineering areas:
+```powershell
+alembic check
+```
 
-- Clean architecture and maintainable code
-- Asynchronous programming with Python
-- Relational database design and transaction management
-- Authentication, authorization, and API security
-- REST API design and standardized error handling
-- Automated testing and code quality
-- Caching and background processing
-- Performance optimization and scalability
-- Docker-based deployment and CI/CD
-- Logging, monitoring, and production observability
+Generate a new migration:
 
-The project will progressively incorporate industry-relevant technologies such as **Redis, Celery, Docker, and GitHub Actions** to demonstrate a broader range of backend engineering skills.
+```powershell
+alembic revision --autogenerate -m "describe_schema_change"
+```
 
----
+## Continuous Integration
+
+The repository includes a GitHub Actions workflow at:
+
+```text
+.github/workflows/ci.yml
+```
+
+The workflow is configured to run on pushes and pull requests targeting `main`, as well as manual execution.
+
+It performs:
+
+1. Python environment setup.
+2. PostgreSQL and Redis service initialization.
+3. Ruff lint checks.
+4. Ruff formatting checks.
+5. Alembic migration upgrade and downgrade validation.
+6. Automated test execution with coverage reporting.
+7. Coverage artifact upload.
+
+The workflow is configured in the repository; its remote execution status can be verified after the repository changes are pushed to GitHub.
+
+## Docker
+
+The project contains separate Docker configurations for development infrastructure and production-oriented local deployment.
+
+### Development Services
+
+Start PostgreSQL and Redis:
+
+```powershell
+docker compose up -d
+```
+
+### Production-Oriented Compose Configuration
+
+The production Compose configuration expects:
+
+- A pre-built `ecommerce-backend:local` image.
+- A configured `.env.prod` file.
+- Existing external PostgreSQL and Redis Docker volumes.
+
+It uses health checks, restart policies, Redis authentication, and persistent external volumes.
+
+Do not use production configuration with development credentials. Keep production secrets outside version control.
+
+## Administrative Bootstrap
+
+The project includes an administrative bootstrap script:
+
+```powershell
+python -m scripts.bootstrap_admin
+```
+
+It assigns the `ADMIN` role to an existing active user.
+
+The script validates the target database and requires explicit confirmation before making the role assignment.
+
+## Future Improvements
+
+Potential future enhancements include:
+
+- Automated deployment through a CI/CD pipeline.
+- Cloud deployment with managed PostgreSQL and Redis.
+- Background task processing.
+- Additional observability and operational monitoring.
+- Further API integration and load testing.
+
+## Author
+
+**Dave Bhatt**
+
+Python Backend Developer
+
+GitHub: [DaveBhatt](https://github.com/DaveBhatt)
