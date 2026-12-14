@@ -71,4 +71,8 @@ services:
 
 volumes:
   postgres_prod_data:
+    external: true
+    name: ecommerce_backend_postgres_prod_data
   redis_prod_data:
+    external: true
+    name: ecommerce_backend_redis_prod_data
