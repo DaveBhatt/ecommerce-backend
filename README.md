@@ -38,24 +38,99 @@ The application follows a layered architecture that separates HTTP handling, bus
 
 ```mermaid
 flowchart TB
-    Client[API Client]
-    API[FastAPI Application]
-    Middleware[Request Logging / Security Headers]
-    Router[API v1 Routers]
-    Dependencies[Authentication / Authorization / Rate Limiting]
-    Services[Service Layer]
-    Repositories[Repository Layer]
-    PostgreSQL[(PostgreSQL)]
-    Redis[(Redis)]
+    Client["API Client"]
 
-    Client --> API
-    API --> Middleware
-    Middleware --> Router
-    Router --> Dependencies
-    Dependencies --> Services
-    Dependencies --> Redis
-    Services --> Repositories
-    Repositories --> PostgreSQL
+    subgraph Application["FastAPI Application"]
+        Middleware["Middleware<br/>Request Logging · Security Headers · CORS"]
+        Router["API v1 Routers"]
+        Dependencies["Dependencies<br/>Authentication · Authorization · DB Session"]
+        Services["Service Layer<br/>Business Logic · Transaction Orchestration"]
+        Repositories["Repository Layer<br/>Async Database Queries"]
+        RateLimit["Rate Limit Service"]
+
+        Middleware --> Router
+        Router --> Dependencies
+        Dependencies --> Services
+        Services --> Repositories
+        Dependencies --> RateLimit
+    end
+
+    ORM["SQLAlchemy 2.0 Async ORM"]
+    PostgreSQL[("PostgreSQL")]
+    Redis[("Redis<br/>Rate Limit Storage")]
+
+    Client -->|"HTTP / JSON"| Middleware
+    Repositories --> ORM
+    ORM --> PostgreSQL
+    RateLimit -->|"Atomic Lua Script"| Redis
+```
+
+### Authentication Flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+
+    actor User
+    participant API as FastAPI Auth API
+    participant Service as Auth Service
+    participant DB as PostgreSQL
+    participant Protected as Protected API
+
+    rect rgb(230, 245, 255)
+        Note over User,DB: 1. Login
+        User->>API: POST /auth/login (email, password)
+        API->>Service: authenticate_user()
+        Service->>DB: Retrieve user
+        DB-->>Service: User record
+        Service->>Service: Verify password
+        Service->>Service: Generate JWT access token
+        Service->>Service: Generate opaque refresh token
+        Service->>DB: Store SHA-256 refresh token hash
+        Service->>DB: Commit transaction
+        API-->>User: Access token + Refresh token
+    end
+
+    rect rgb(235, 250, 235)
+        Note over User,Protected: 2. Access Protected Resources
+        User->>Protected: Request with Bearer access token
+        Protected->>Protected: Validate JWT and user
+        Protected-->>User: Protected resource response
+    end
+
+    rect rgb(255, 248, 230)
+        Note over User,DB: 3. Refresh Token Rotation
+        User->>API: POST /auth/refresh (refresh token)
+        API->>Service: rotate_refresh_token()
+        Service->>Service: SHA-256 hash presented token
+        Service->>DB: Find token and acquire family/row locks
+        DB-->>Service: Token record
+        Service->>Service: Validate expiry, revocation and user status
+        Service->>Service: Generate replacement token
+        Service->>DB: Store replacement hash in same family
+        Service->>DB: Revoke old token and link replacement
+        Service->>DB: Commit transaction
+        API-->>User: New access token + new refresh token
+    end
+
+    rect rgb(255, 235, 235)
+        Note over User,DB: 4. Refresh Token Reuse Detection
+        User->>API: Submit previously rotated refresh token
+        API->>Service: rotate_refresh_token()
+        Service->>DB: Detect replaced_by_id
+        Service->>DB: Revoke entire token family
+        Service->>DB: Commit security action
+        API-->>User: 401 Unauthorized
+    end
+
+    rect rgb(245, 235, 255)
+        Note over User,DB: 5. Logout
+        User->>API: POST /auth/logout (refresh token)
+        API->>Service: revoke_refresh_token()
+        Service->>DB: Revoke token (and family if previously rotated)
+        Service->>DB: Commit transaction
+        API-->>User: 204 No Content
+    end
 ```
 
 ### Main architectural responsibilities
@@ -69,7 +144,7 @@ flowchart TB
 | Models | SQLAlchemy ORM entities |
 | Schemas | Pydantic request and response validation |
 | Core | Configuration, security, logging, and Redis client |
-| Middleware | Request tracing and security response headers |
+| Middleware | Request tracing, security response headers, and CORS |
 | Migrations | Database schema versioning through Alembic |
 
 ## Technology Stack
