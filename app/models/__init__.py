@@ -4,6 +4,7 @@ from .category import Category
 from .order import Order
 from .order_item import OrderItem
 from .product import Product
+from .refresh_token import RefreshToken
 from .role import Role
 from .user import User
 from .user_role import UserRole
@@ -18,6 +19,7 @@ __all__ = [
     "OrderItem",
     "Role",
     "UserRole",
+    "RefreshToken",
 ]
 
 # This ensures Alembic can discover the model.

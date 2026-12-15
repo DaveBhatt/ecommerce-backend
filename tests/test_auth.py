@@ -9,8 +9,9 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.refresh_tokens import hash_refresh_token
 from app.core.security import verify_access_token
-from app.models import User
+from app.models import RefreshToken, User
 
 
 @pytest.mark.anyio
@@ -176,6 +177,9 @@ async def test_login_user_success(
     assert "access_token" in data
     assert data["access_token"]
     assert data["token_type"] == "bearer"
+    assert "refresh_token" in data
+    assert data["refresh_token"]
+    assert data["refresh_token"] != data["access_token"]
 
 
 @pytest.mark.anyio
@@ -643,6 +647,7 @@ async def test_login_normalizes_email(
 
     assert login_response.status_code == 200
     assert "access_token" in login_response.json()
+    assert "refresh_token" in login_response.json()
 
 
 @pytest.mark.anyio
@@ -679,3 +684,426 @@ async def test_registration_converts_blank_full_name_to_none(
 
     assert response.status_code == 201
     assert response.json()["full_name"] is None
+
+
+@pytest.mark.anyio
+async def test_refresh_token_rotation(client: AsyncClient, db: AsyncSession):
+    """A valid refresh token should be rotated successfully."""
+
+    payload = {
+        "email": "refresh@example.com",
+        "username": "refreshuser",
+        "password": "StrongPassword123!",
+    }
+
+    register = await client.post(
+        "/api/v1/auth/register",
+        json=payload,
+    )
+    assert register.status_code == 201
+
+    login = await client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": payload["email"],
+            "password": payload["password"],
+        },
+    )
+    assert login.status_code == 200
+
+    original_tokens = login.json()
+    original_refresh_token = original_tokens["refresh_token"]
+
+    # Confirm that the database stores only the token hash.
+    result = await db.execute(
+        select(RefreshToken).where(
+            RefreshToken.token_hash == hash_refresh_token(original_refresh_token)
+        )
+    )
+    original_record = result.scalar_one()
+
+    assert original_record.token_hash != original_refresh_token
+
+    response = await client.post(
+        "/api/v1/auth/refresh",
+        json={"refresh_token": original_refresh_token},
+    )
+
+    assert response.status_code == 200
+
+    new_tokens = response.json()
+
+    assert new_tokens["access_token"]
+    assert new_tokens["refresh_token"]
+    assert new_tokens["token_type"] == "bearer"
+
+    assert new_tokens["refresh_token"] != original_refresh_token
+
+    await db.refresh(original_record)
+
+    assert original_record.revoked_at is not None
+    assert original_record.replaced_by_id is not None
+
+
+@pytest.mark.anyio
+async def test_reused_refresh_token_revokes_token_family(
+    client: AsyncClient,
+    db: AsyncSession,
+):
+    """Reusing an old refresh token should revoke its entire family."""
+
+    payload = {
+        "email": "reuse@example.com",
+        "username": "reuseuser",
+        "password": "StrongPassword123!",
+    }
+
+    await client.post("/api/v1/auth/register", json=payload)
+
+    login = await client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": payload["email"],
+            "password": payload["password"],
+        },
+    )
+
+    original_token = login.json()["refresh_token"]
+
+    first_refresh = await client.post(
+        "/api/v1/auth/refresh",
+        json={"refresh_token": original_token},
+    )
+
+    assert first_refresh.status_code == 200
+
+    # Attempt to reuse the original token.
+    replay_response = await client.post(
+        "/api/v1/auth/refresh",
+        json={"refresh_token": original_token},
+    )
+
+    assert replay_response.status_code == 401
+
+    original_hash = hash_refresh_token(original_token)
+
+    result = await db.execute(
+        select(RefreshToken).where(RefreshToken.token_hash == original_hash)
+    )
+    original_record = result.scalar_one()
+
+    family_result = await db.execute(
+        select(RefreshToken).where(RefreshToken.family_id == original_record.family_id)
+    )
+    family_tokens = family_result.scalars().all()
+
+    assert len(family_tokens) == 2
+    assert all(token.revoked_at is not None for token in family_tokens)
+
+
+@pytest.mark.anyio
+async def test_expired_refresh_token_is_rejected(
+    client: AsyncClient,
+    db: AsyncSession,
+):
+    """An expired refresh token must not be accepted."""
+
+    payload = {
+        "email": "expiredrefresh@example.com",
+        "username": "expiredrefresh",
+        "password": "StrongPassword123!",
+    }
+
+    await client.post("/api/v1/auth/register", json=payload)
+
+    login = await client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": payload["email"],
+            "password": payload["password"],
+        },
+    )
+
+    refresh_token = login.json()["refresh_token"]
+
+    result = await db.execute(
+        select(RefreshToken).where(
+            RefreshToken.token_hash == hash_refresh_token(refresh_token)
+        )
+    )
+    record = result.scalar_one()
+
+    record.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    await db.flush()
+
+    response = await client.post(
+        "/api/v1/auth/refresh",
+        json={"refresh_token": refresh_token},
+    )
+
+    assert response.status_code == 401
+
+
+@pytest.mark.anyio
+async def test_logout_revokes_refresh_token(
+    client: AsyncClient,
+    db: AsyncSession,
+):
+    """Logout should revoke the supplied refresh token."""
+
+    payload = {
+        "email": "logout@example.com",
+        "username": "logoutuser",
+        "password": "StrongPassword123!",
+    }
+
+    await client.post("/api/v1/auth/register", json=payload)
+
+    login = await client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": payload["email"],
+            "password": payload["password"],
+        },
+    )
+
+    refresh_token = login.json()["refresh_token"]
+
+    response = await client.post(
+        "/api/v1/auth/logout",
+        json={"refresh_token": refresh_token},
+    )
+
+    assert response.status_code == 204
+    assert response.content == b""
+
+    result = await db.execute(
+        select(RefreshToken).where(
+            RefreshToken.token_hash == hash_refresh_token(refresh_token)
+        )
+    )
+    record = result.scalar_one()
+
+    assert record.revoked_at is not None
+
+    # The revoked token cannot be used again.
+    refresh_response = await client.post(
+        "/api/v1/auth/refresh",
+        json={"refresh_token": refresh_token},
+    )
+
+    assert refresh_response.status_code == 401
+
+
+@pytest.mark.anyio
+async def test_repeated_logout_is_successful(client: AsyncClient):
+    """Repeated logout requests should remain successful."""
+
+    payload = {
+        "email": "repeatlogout@example.com",
+        "username": "repeatlogout",
+        "password": "StrongPassword123!",
+    }
+
+    await client.post("/api/v1/auth/register", json=payload)
+
+    login = await client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": payload["email"],
+            "password": payload["password"],
+        },
+    )
+
+    refresh_token = login.json()["refresh_token"]
+
+    logout_payload = {"refresh_token": refresh_token}
+
+    first_response = await client.post(
+        "/api/v1/auth/logout",
+        json=logout_payload,
+    )
+
+    second_response = await client.post(
+        "/api/v1/auth/logout",
+        json=logout_payload,
+    )
+
+    assert first_response.status_code == 204
+    assert second_response.status_code == 204
+
+
+@pytest.mark.anyio
+async def test_inactive_user_cannot_refresh_tokens(
+    client: AsyncClient,
+    db: AsyncSession,
+):
+    """An inactive user must not be able to refresh their tokens."""
+
+    payload = {
+        "email": "inactive_refresh@example.com",
+        "username": "inactive_refresh",
+        "password": "StrongPassword123!",
+    }
+
+    register = await client.post(
+        "/api/v1/auth/register",
+        json=payload,
+    )
+    assert register.status_code == 201
+
+    login = await client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": payload["email"],
+            "password": payload["password"],
+        },
+    )
+    assert login.status_code == 200
+
+    raw_token = login.json()["refresh_token"]
+
+    result = await db.execute(
+        select(RefreshToken).where(
+            RefreshToken.token_hash == hash_refresh_token(raw_token)
+        )
+    )
+    original_token = result.scalar_one()
+    family_id = original_token.family_id
+
+    # Deactivate the user.
+    await db.execute(
+        update(User).where(User.email == payload["email"]).values(is_active=False)
+    )
+    await db.commit()
+
+    response = await client.post(
+        "/api/v1/auth/refresh",
+        json={"refresh_token": raw_token},
+    )
+
+    assert response.status_code == 401
+
+    # Verify that the entire token family was revoked.
+    result = await db.execute(
+        select(RefreshToken).where(RefreshToken.family_id == family_id)
+    )
+    family_tokens = result.scalars().all()
+
+    assert family_tokens
+    assert all(token.revoked_at is not None for token in family_tokens)
+
+
+@pytest.mark.anyio
+async def test_login_sets_configured_refresh_token_expiry(
+    client: AsyncClient,
+    db: AsyncSession,
+):
+    """Login should persist refresh-token expiry using configured days."""
+
+    payload = {
+        "email": "expiry@example.com",
+        "username": "expiryuser",
+        "password": "StrongPassword123!",
+    }
+
+    register = await client.post(
+        "/api/v1/auth/register",
+        json=payload,
+    )
+    assert register.status_code == 201
+
+    before_login = datetime.now(timezone.utc)
+
+    login = await client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": payload["email"],
+            "password": payload["password"],
+        },
+    )
+
+    after_login = datetime.now(timezone.utc)
+
+    assert login.status_code == 200
+
+    raw_token = login.json()["refresh_token"]
+
+    result = await db.execute(
+        select(RefreshToken).where(
+            RefreshToken.token_hash == hash_refresh_token(raw_token)
+        )
+    )
+    refresh_token = result.scalar_one()
+
+    expected_days = settings.REFRESH_TOKEN_EXPIRE_DAYS
+
+    earliest_expiry = before_login + timedelta(days=expected_days)
+    latest_expiry = after_login + timedelta(days=expected_days)
+
+    assert earliest_expiry <= refresh_token.expires_at <= latest_expiry
+
+
+async def test_logout_with_rotated_token_revokes_entire_family(
+    client: AsyncClient,
+    db: AsyncSession,
+):
+    """Logging out with an old rotated token should revoke its entire family."""
+
+    payload = {
+        "email": "logout-rotated@example.com",
+        "username": "logoutrotated",
+        "password": "StrongPassword123!",
+    }
+
+    await client.post("/api/v1/auth/register", json=payload)
+
+    login = await client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": payload["email"],
+            "password": payload["password"],
+        },
+    )
+    assert login.status_code == 200
+
+    original_token = login.json()["refresh_token"]
+
+    # Rotate token A and obtain replacement token B.
+    refresh = await client.post(
+        "/api/v1/auth/refresh",
+        json={"refresh_token": original_token},
+    )
+    assert refresh.status_code == 200
+
+    replacement_token = refresh.json()["refresh_token"]
+
+    # Submit the old, already-rotated token to logout.
+    logout = await client.post(
+        "/api/v1/auth/logout",
+        json={"refresh_token": original_token},
+    )
+    assert logout.status_code == 204
+
+    # Both tokens must now be revoked.
+    token_hashes = [
+        hash_refresh_token(original_token),
+        hash_refresh_token(replacement_token),
+    ]
+
+    result = await db.execute(
+        select(RefreshToken)
+        .where(RefreshToken.token_hash.in_(token_hashes))
+        .execution_options(populate_existing=True)
+    )
+    records = result.scalars().all()
+
+    assert len(records) == 2
+    assert all(record.revoked_at is not None for record in records)
+
+    # The replacement token must no longer work.
+    replacement_refresh = await client.post(
+        "/api/v1/auth/refresh",
+        json={"refresh_token": replacement_token},
+    )
+    assert replacement_refresh.status_code == 401

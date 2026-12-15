@@ -9,6 +9,7 @@ from app.models.base import TimestampMixin, UUIDMixin
 if TYPE_CHECKING:
     from app.models.cart import Cart
     from app.models.order import Order
+    from app.models.refresh_token import RefreshToken
     from app.models.user_role import UserRole
 
 
@@ -59,6 +60,13 @@ class User(UUIDMixin, TimestampMixin, Base):
         "UserRole",
         back_populates="user",
         foreign_keys="UserRole.user_id",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+    refresh_tokens: Mapped[list["RefreshToken"]] = relationship(
+        "RefreshToken",
+        back_populates="user",
         cascade="all, delete-orphan",
         passive_deletes=True,
     )

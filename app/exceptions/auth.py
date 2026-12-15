@@ -8,3 +8,11 @@ class UsernameAlreadyExistsError(Exception):
 
 class InvalidCredentialsError(Exception):
     """Raised when login credentials are invalid."""
+
+
+class InvalidRefreshTokenError(Exception):
+    """Raised when a refresh token is invalid, expired, or revoked."""
+
+
+class RefreshTokenReuseError(Exception):
+    """Raised when an already-used refresh token is presented again."""

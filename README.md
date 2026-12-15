@@ -2,7 +2,7 @@
 
 A production-oriented asynchronous REST API for an e-commerce platform, built with **Python, FastAPI, PostgreSQL, SQLAlchemy 2.0, and Redis**.
 
-The project focuses on backend engineering practices used in real-world applications: asynchronous database access, authentication, role-based authorization, inventory management, transaction safety, rate limiting, structured logging, automated testing, and containerized deployment.
+The project focuses on backend engineering practices used in real-world applications: asynchronous database access, authentication, role-based authorization, refresh-token lifecycle management, inventory management, transaction safety, rate limiting, structured logging, automated testing, and containerized deployment.
 
 [![Python](https://img.shields.io/badge/Python-3.14-blue?logo=python)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.139-009688?logo=fastapi)](https://fastapi.tiangolo.com/)
@@ -13,10 +13,12 @@ The project focuses on backend engineering practices used in real-world applicat
 
 ## Project Highlights
 
-- **288 passing tests**
-- **95% test coverage**
+- **297 passing automated tests**
+- **95% overall test coverage**
 - Fully asynchronous FastAPI endpoints and SQLAlchemy database operations.
-- JWT-based authentication and database-backed role-based access control.
+- JWT access-token authentication with configurable expiration.
+- Opaque refresh tokens with database-backed rotation, revocation, and token-family replay detection.
+- Database-backed role-based access control.
 - Argon2id password hashing with legacy bcrypt hash migration.
 - Redis-backed authentication rate limiting.
 - Transaction-safe cart and order operations.
@@ -80,7 +82,7 @@ flowchart TB
 | ORM | SQLAlchemy 2.0 Async ORM |
 | Database Migrations | Alembic |
 | Validation | Pydantic v2 |
-| Authentication | JWT |
+| Authentication | JWT access tokens, opaque refresh tokens |
 | Password Hashing | Argon2id, bcrypt compatibility |
 | Authorization | Database-backed RBAC |
 | Rate Limiting | Redis, atomic Lua script |
@@ -95,10 +97,15 @@ flowchart TB
 ### Authentication and Security
 
 - User registration and login.
-- JWT access-token authentication.
+- JWT Bearer access-token authentication.
+- Opaque refresh tokens with configurable expiration.
+- Refresh-token rotation and token-family tracking.
+- SHA-256 hashing of refresh tokens before database storage.
+- Detection of previously rotated refresh-token reuse, with token-family revocation.
+- Refresh-token revocation through logout.
 - Secure password hashing using Argon2id.
 - Automatic upgrade of legacy bcrypt password hashes after successful authentication.
-- Active-user validation.
+- Active-user validation during login and refresh.
 - Database-backed role-based authorization.
 - Protected administrative order operations.
 - Redis-backed authentication rate limiting.
@@ -156,6 +163,38 @@ The implementation uses an atomic Lua script with a weighted two-bucket sliding-
 
 Rate limits are configurable through environment variables.
 
+## Authentication and Token Lifecycle
+
+The API uses a short-lived JWT access token and a longer-lived opaque refresh token.
+
+### Token Configuration
+
+| Setting | Description | Default |
+|---|---|---|
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | Access-token lifetime | 30 minutes |
+| `REFRESH_TOKEN_EXPIRE_DAYS` | Refresh-token lifetime | 7 days |
+
+### Authentication Flow
+
+1. Register or log in using the authentication endpoints.
+2. Login returns an access token and a refresh token.
+3. Send the access token as a Bearer token when accessing protected endpoints.
+4. When the access token expires, submit the refresh token to `POST /api/v1/auth/refresh`.
+5. A successful refresh rotates the refresh token and returns a new access-token and refresh-token pair.
+6. Submit the current refresh token to `POST /api/v1/auth/logout` to revoke it.
+
+### Refresh-Token Security Controls
+
+- Refresh tokens are generated using cryptographically secure randomness.
+- Only SHA-256 hashes of refresh tokens are stored in PostgreSQL; the raw refresh token is returned to the client.
+- Refresh tokens are grouped into token families to track successive rotations.
+- Reuse of a previously rotated token triggers revocation of its token family.
+- Refresh-token records are locked during rotation to prevent simultaneous consumption of the same token.
+- Inactive users cannot obtain new tokens through refresh operations.
+- Refresh and logout endpoints use Redis-backed rate limiting.
+
+**Client security:** Store refresh tokens securely and do not expose them in URLs, logs, or browser-accessible storage. Logout revokes the refresh token; an already-issued access token remains valid until its expiration because the application does not currently implement access-token revocation.
+
 ## Database Design
 
 The database includes the following main entities:
@@ -163,6 +202,7 @@ The database includes the following main entities:
 - Users
 - Roles
 - User roles
+- Refresh tokens
 - Categories
 - Products
 - Carts
@@ -174,6 +214,7 @@ The database includes the following main entities:
 erDiagram
     USERS ||--o{ USER_ROLES : assigned
     ROLES ||--o{ USER_ROLES : contains
+    USERS ||--o{ REFRESH_TOKENS : owns
     USERS ||--o{ CARTS : owns
     CARTS ||--o{ CART_ITEMS : contains
     PRODUCTS ||--o{ CART_ITEMS : referenced
@@ -181,6 +222,7 @@ erDiagram
     USERS ||--o{ ORDERS : places
     ORDERS ||--|{ ORDER_ITEMS : contains
     PRODUCTS ||--o{ ORDER_ITEMS : referenced
+    REFRESH_TOKENS ||--o| REFRESH_TOKENS : replaces
 
     USERS {
         uuid id PK
@@ -199,6 +241,17 @@ erDiagram
         uuid user_id PK, FK
         uuid role_id PK, FK
         datetime assigned_at
+    }
+
+    REFRESH_TOKENS {
+        uuid id PK
+        uuid user_id FK
+        string token_hash
+        uuid family_id
+        datetime expires_at
+        datetime revoked_at
+        uuid replaced_by_id FK
+        datetime created_at
     }
 
     CATEGORIES {
@@ -265,7 +318,9 @@ Interactive API documentation is available through Swagger UI and ReDoc when the
 | Method | Endpoint | Description |
 |---|---|---|
 | POST | `/api/v1/auth/register` | Register a user |
-| POST | `/api/v1/auth/login` | Authenticate and obtain a token |
+| POST | `/api/v1/auth/login` | Authenticate and obtain an access/refresh token pair |
+| POST | `/api/v1/auth/refresh` | Rotate a refresh token and obtain a new token pair |
+| POST | `/api/v1/auth/logout` | Revoke the supplied refresh token |
 
 ### Categories
 
@@ -345,6 +400,7 @@ ecommerce-backend/
 │   │   ├── exception_handlers.py
 │   │   ├── logging.py
 │   │   ├── redis_client.py
+│   │   ├── refresh_tokens.py
 │   │   └── security.py
 │   │
 │   ├── database/
@@ -499,7 +555,7 @@ Important variables include:
 | `SECRET_KEY` | JWT signing secret |
 | `ALGORITHM` | JWT signing algorithm |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Access-token lifetime |
-| `REFRESH_TOKEN_EXPIRE_DAYS` | Reserved configuration; refresh-token functionality is not implemented yet |
+| `REFRESH_TOKEN_EXPIRE_DAYS` | Refresh-token lifetime |
 | `RATE_LIMIT_LOGIN_REQUESTS` | Login request limit |
 | `RATE_LIMIT_LOGIN_WINDOW_SECONDS` | Login rate-limit window |
 | `RATE_LIMIT_REGISTER_REQUESTS` | Registration request limit |
@@ -525,10 +581,10 @@ Run tests with coverage:
 pytest --cov=app --cov-report=term-missing
 ```
 
-The latest verified local run:
+Latest verified local results:
 
 ```text
-288 passed
+297 passed
 95% coverage
 ```
 

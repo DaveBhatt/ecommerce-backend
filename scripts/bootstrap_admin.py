@@ -1,8 +1,8 @@
 import asyncio
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.database.database import AsyncSessionLocal, async_engine
@@ -22,14 +22,11 @@ def validate_target_database() -> str:
 
     if database_name != settings.POSTGRES_DB:
         raise RuntimeError(
-            "DATABASE_URL database does not match POSTGRES_DB. "
-            "Refusing to continue."
+            "DATABASE_URL database does not match POSTGRES_DB. Refusing to continue."
         )
 
     if settings.TEST_DATABASE_URL:
-        test_database = make_url(
-            settings.TEST_DATABASE_URL
-        ).database
+        test_database = make_url(settings.TEST_DATABASE_URL).database
 
         if database_name == test_database:
             raise RuntimeError(
@@ -47,28 +44,20 @@ def validate_target_database() -> str:
 async def bootstrap_admin(db: AsyncSession, email: str) -> str:
     """Assign the ADMIN role to an existing active user."""
 
-    user_result = await db.execute(
-        select(User).where(User.email == email)
-    )
+    user_result = await db.execute(select(User).where(User.email == email))
     user = user_result.scalar_one_or_none()
 
     if user is None:
         raise RuntimeError("No user exists with that email address.")
 
     if not user.is_active:
-        raise RuntimeError(
-            "Cannot promote an inactive user to administrator."
-        )
+        raise RuntimeError("Cannot promote an inactive user to administrator.")
 
-    role_result = await db.execute(
-        select(Role).where(Role.name == "ADMIN")
-    )
+    role_result = await db.execute(select(Role).where(Role.name == "ADMIN"))
     admin_role = role_result.scalar_one_or_none()
 
     if admin_role is None:
-        raise RuntimeError(
-            "ADMIN role does not exist. Apply the RBAC migration first."
-        )
+        raise RuntimeError("ADMIN role does not exist. Apply the RBAC migration first.")
 
     assignment_result = await db.execute(
         select(UserRole).where(
@@ -116,9 +105,7 @@ async def main() -> None:
             print("Database confirmation failed. Aborting.")
             return
 
-        confirmation = input(
-            "Type PROMOTE to assign the ADMIN role: "
-        ).strip()
+        confirmation = input("Type PROMOTE to assign the ADMIN role: ").strip()
 
         if confirmation != "PROMOTE":
             print("Operation cancelled.")

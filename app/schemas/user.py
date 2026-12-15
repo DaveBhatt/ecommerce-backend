@@ -103,14 +103,34 @@ class UserResponse(BaseModel):
 
 class Token(BaseModel):
     access_token: str
-    token_type: str
+    refresh_token: str
+    token_type: str = "bearer"
 
     model_config = ConfigDict(
         json_schema_extra={
             "examples": [
                 {
                     "access_token": "<jwt-access-token>",
+                    "refresh_token": "<opaque-refresh-token>",
                     "token_type": "bearer",
+                }
+            ]
+        }
+    )
+
+
+class RefreshTokenRequest(BaseModel):
+    refresh_token: str = Field(
+        min_length=32,
+        max_length=512,
+        description="The refresh token issued during authentication.",
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "refresh_token": "<opaque-refresh-token>",
                 }
             ]
         }

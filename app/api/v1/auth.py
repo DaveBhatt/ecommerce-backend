@@ -8,9 +8,12 @@ from app.dependencies.rate_limit import rate_limit
 from app.exceptions.auth import (
     EmailAlreadyExistsError,
     InvalidCredentialsError,
+    InvalidRefreshTokenError,
+    RefreshTokenReuseError,
     UsernameAlreadyExistsError,
 )
 from app.schemas import Token, UserCreate, UserLogin, UserResponse
+from app.schemas.user import RefreshTokenRequest
 from app.services.auth_service import auth_service
 
 router = APIRouter(
@@ -108,14 +111,15 @@ async def login(
 ):
 
     try:
-        token = await auth_service.authenticate_user(
+        access_token, refresh_token = await auth_service.authenticate_user(
             db,
             credentials.email,
             credentials.password,
         )
 
         return {
-            "access_token": token,
+            "access_token": access_token,
+            "refresh_token": refresh_token,
             "token_type": "bearer",
         }
 
@@ -123,4 +127,99 @@ async def login(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
+        )
+
+
+@router.post(
+    "/refresh",
+    response_model=Token,
+    dependencies=[
+        Depends(
+            rate_limit(
+                scope="auth-refresh",
+                limit=settings.RATE_LIMIT_LOGIN_REQUESTS,
+                window_seconds=settings.RATE_LIMIT_LOGIN_WINDOW_SECONDS,
+            )
+        )
+    ],
+    summary="Refresh authentication tokens",
+    description=(
+        "Exchange a valid refresh token for a new access token and "
+        "a rotated refresh token. The previous refresh token becomes "
+        "invalid after successful rotation."
+    ),
+    responses={
+        200: {
+            "description": "Tokens refreshed successfully.",
+        },
+        401: problem_response(
+            "The refresh token is invalid, expired, revoked, or reused."
+        ),
+        429: problem_response("Rate limit exceeded. Please try again later."),
+    },
+)
+async def refresh_tokens(
+    request: RefreshTokenRequest,
+    db: AsyncSession = Depends(get_async_db),
+):
+    try:
+        access_token, refresh_token = await auth_service.rotate_refresh_token(
+            db,
+            request.refresh_token,
+        )
+
+        return {
+            "access_token": access_token,
+            "refresh_token": refresh_token,
+            "token_type": "bearer",
+        }
+
+    except InvalidRefreshTokenError, RefreshTokenReuseError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired refresh token",
+        )
+
+
+@router.post(
+    "/logout",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[
+        Depends(
+            rate_limit(
+                scope="auth-logout",
+                limit=settings.RATE_LIMIT_LOGIN_REQUESTS,
+                window_seconds=settings.RATE_LIMIT_LOGIN_WINDOW_SECONDS,
+            )
+        )
+    ],
+    summary="Log out a user",
+    description=(
+        "Revoke the supplied refresh token. Repeated logout requests "
+        "for an already-revoked token are treated as successful."
+    ),
+    responses={
+        204: {
+            "description": "Refresh token revoked successfully.",
+        },
+        401: problem_response("The refresh token is invalid."),
+        429: problem_response("Rate limit exceeded. Please try again later."),
+    },
+)
+async def logout(
+    request: RefreshTokenRequest,
+    db: AsyncSession = Depends(get_async_db),
+):
+    try:
+        await auth_service.revoke_refresh_token(
+            db,
+            request.refresh_token,
+        )
+
+        return None
+
+    except InvalidRefreshTokenError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid refresh token",
         )
