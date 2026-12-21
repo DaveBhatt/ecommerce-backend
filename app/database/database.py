@@ -17,9 +17,21 @@ def get_async_database_url(database_url: str) -> str:
     if url.get_backend_name() != "postgresql":
         raise ValueError("Only PostgreSQL databases are supported.")
 
-    return url.set(drivername="postgresql+asyncpg").render_as_string(
-        hide_password=False
-    )
+    query = dict(url.query)
+
+    # Translate PostgreSQL's sslmode parameter into asyncpg's ssl parameter.
+    sslmode = query.pop("sslmode", None)
+
+    if sslmode is not None:
+        query.setdefault("ssl", sslmode)
+
+    # asyncpg does not support PostgreSQL's channel_binding URL parameter.
+    query.pop("channel_binding", None)
+
+    return url.set(
+        drivername="postgresql+asyncpg",
+        query=query,
+    ).render_as_string(hide_password=False)
 
 
 ASYNC_DATABASE_URL = get_async_database_url(settings.DATABASE_URL)
