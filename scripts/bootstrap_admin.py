@@ -14,6 +14,9 @@ from app.models.user_role import UserRole
 def validate_target_database() -> str:
     """Validate the configured database before allowing admin bootstrap."""
 
+    if settings.APP_ENV != "production":
+        raise RuntimeError("Administrator bootstrap is allowed only in production.")
+
     database_url = make_url(settings.DATABASE_URL)
     database_name = database_url.database
 

@@ -125,6 +125,7 @@ def test_validate_target_database_success(monkeypatch):
     monkeypatch.setattr(
         "scripts.bootstrap_admin.settings",
         SimpleNamespace(
+            APP_ENV="production",
             DATABASE_URL=("postgresql+asyncpg://user:password@localhost/ecommerce_db"),
             POSTGRES_DB="ecommerce_db",
             TEST_DATABASE_URL=(
@@ -144,6 +145,7 @@ def test_validate_target_database_rejects_database_mismatch(
     monkeypatch.setattr(
         "scripts.bootstrap_admin.settings",
         SimpleNamespace(
+            APP_ENV="production",
             DATABASE_URL=("postgresql+asyncpg://user:password@localhost/wrong_db"),
             POSTGRES_DB="ecommerce_db",
             TEST_DATABASE_URL=None,
@@ -163,6 +165,7 @@ def test_validate_target_database_rejects_test_database(
     monkeypatch.setattr(
         "scripts.bootstrap_admin.settings",
         SimpleNamespace(
+            APP_ENV="production",
             DATABASE_URL=(
                 "postgresql+asyncpg://user:password@localhost/ecommerce_test_db"
             ),
@@ -186,6 +189,7 @@ def test_validate_target_database_rejects_test_name(
     monkeypatch.setattr(
         "scripts.bootstrap_admin.settings",
         SimpleNamespace(
+            APP_ENV="production",
             DATABASE_URL=(
                 "postgresql+asyncpg://user:password@localhost/ecommerce_test_archive"
             ),
@@ -207,6 +211,7 @@ def test_validate_target_database_rejects_missing_database_name(
     monkeypatch.setattr(
         "scripts.bootstrap_admin.settings",
         SimpleNamespace(
+            APP_ENV="production",
             DATABASE_URL=("postgresql+asyncpg://user:password@localhost"),
             POSTGRES_DB="ecommerce_db",
             TEST_DATABASE_URL=None,
@@ -216,5 +221,25 @@ def test_validate_target_database_rejects_missing_database_name(
     with pytest.raises(
         RuntimeError,
         match="Database name could not be determined",
+    ):
+        validate_target_database()
+
+
+def test_validate_target_database_rejects_non_production_environment(
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        "scripts.bootstrap_admin.settings",
+        SimpleNamespace(
+            APP_ENV="development",
+            DATABASE_URL=("postgresql+asyncpg://user:password@localhost/ecommerce_db"),
+            POSTGRES_DB="ecommerce_db",
+            TEST_DATABASE_URL=None,
+        ),
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match="allowed only in production",
     ):
         validate_target_database()

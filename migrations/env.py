@@ -27,7 +27,7 @@ async_database_url = get_async_database_url(database_url)
 config.set_main_option(
     "sqlalchemy.url",
     async_database_url.replace("%", "%%"),
-    )
+)
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
@@ -97,7 +97,6 @@ async def run_async_migrations() -> None:
     )
 
     async with connectable.connect() as connection:
-
         await connection.run_sync(do_run_migrations)
 
     await connectable.dispose()
