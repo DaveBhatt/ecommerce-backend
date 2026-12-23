@@ -13,7 +13,7 @@ The project focuses on backend engineering practices used in real-world applicat
 
 ## Project Highlights
 
-- **297 passing automated tests**
+- **316 passing automated tests**
 - **95% overall test coverage**
 - Fully asynchronous FastAPI endpoints and SQLAlchemy database operations.
 - JWT access-token authentication with configurable expiration.
@@ -31,6 +31,27 @@ The project focuses on backend engineering practices used in real-world applicat
 - GitHub Actions CI workflow with linting, formatting, migration checks, and automated tests.
 
 *Test and coverage figures represent the latest verified local test run.*
+
+## Live Deployment
+
+The API is deployed and publicly accessible.
+
+| Resource | Link |
+| :--- | :--- |
+| **Live API** | https://ecommerce-backend-api-bmc8.onrender.com |
+| **Swagger UI** | https://ecommerce-backend-api-bmc8.onrender.com/docs |
+| **ReDoc** | https://ecommerce-backend-api-bmc8.onrender.com/redoc |
+| **OpenAPI Schema** | https://ecommerce-backend-api-bmc8.onrender.com/openapi.json |
+| **Liveness Check** | https://ecommerce-backend-api-bmc8.onrender.com/health/live |
+| **Readiness Check** | https://ecommerce-backend-api-bmc8.onrender.com/health/ready |
+
+### Deployment Stack
+
+- **Application Hosting:** Render (Docker)
+- **Database:** Neon Serverless PostgreSQL
+- **Rate Limiting / Cache:** Upstash Redis
+
+The application uses environment-based configuration for deployment, with database migrations managed through Alembic.
 
 ## Architecture
 
@@ -659,7 +680,7 @@ pytest --cov=app --cov-report=term-missing
 Latest verified local results:
 
 ```text
-297 passed
+316 passed
 95% coverage
 ```
 
