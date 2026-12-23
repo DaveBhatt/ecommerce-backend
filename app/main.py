@@ -66,8 +66,10 @@ async def lifespan(app: FastAPI):
         yield
 
     finally:
-        await redis_client.aclose()
-        await async_engine.dispose()
+        try:
+            await redis_client.aclose()
+        finally:
+            await async_engine.dispose()
 
 
 app = FastAPI(
