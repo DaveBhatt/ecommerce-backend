@@ -24,6 +24,7 @@ from app.core.exception_handlers import (
     product_inactive_handler,
     product_not_found_handler,
     rate_limit_exceeded_handler,
+    rate_limit_service_unavailable_handler,
     validation_exception_handler,
 )
 from app.core.logging import setup_logging
@@ -40,7 +41,10 @@ from app.exceptions.product import (
     ProductInactiveError,
     ProductNotFoundError,
 )
-from app.exceptions.rate_limit import RateLimitExceededError
+from app.exceptions.rate_limit import (
+    RateLimitExceededError,
+    RateLimitServiceUnavailableError,
+)
 from app.middleware.request_logging import RequestLoggingMiddleware
 from app.middleware.security_headers import SecurityHeadersMiddleware
 from app.schemas.error import ProblemDetails
@@ -213,6 +217,11 @@ app.add_exception_handler(
 app.add_exception_handler(
     RateLimitExceededError,
     rate_limit_exceeded_handler,
+)
+
+app.add_exception_handler(
+    RateLimitServiceUnavailableError,
+    rate_limit_service_unavailable_handler,
 )
 
 app.add_exception_handler(

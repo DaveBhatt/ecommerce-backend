@@ -50,6 +50,7 @@ router = APIRouter(
         },
         409: problem_response("Email or username already exists."),
         429: problem_response("Rate limit exceeded. Please try again later."),
+        503: problem_response("The rate-limiting service is temporarily unavailable."),
     },
 )
 async def register(
@@ -103,6 +104,7 @@ async def register(
         },
         401: problem_response("Invalid email or password."),
         429: problem_response("Rate limit exceeded. Please try again later."),
+        503: problem_response("The rate-limiting service is temporarily unavailable."),
     },
 )
 async def login(
@@ -156,6 +158,7 @@ async def login(
             "The refresh token is invalid, expired, revoked, or reused."
         ),
         429: problem_response("Rate limit exceeded. Please try again later."),
+        503: problem_response("The rate-limiting service is temporarily unavailable."),
     },
 )
 async def refresh_tokens(
@@ -204,6 +207,7 @@ async def refresh_tokens(
         },
         401: problem_response("The refresh token is invalid."),
         429: problem_response("Rate limit exceeded. Please try again later."),
+        503: problem_response("The rate-limiting service is temporarily unavailable."),
     },
 )
 async def logout(

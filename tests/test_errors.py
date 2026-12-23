@@ -5,8 +5,14 @@ import pytest
 from fastapi import Request
 from httpx import ASGITransport, AsyncClient
 
-from app.core.exception_handlers import rate_limit_exceeded_handler
-from app.exceptions.rate_limit import RateLimitExceededError
+from app.core.exception_handlers import (
+    rate_limit_exceeded_handler,
+    rate_limit_service_unavailable_handler,
+)
+from app.exceptions.rate_limit import (
+    RateLimitExceededError,
+    RateLimitServiceUnavailableError,
+)
 from app.main import app
 
 
@@ -290,3 +296,52 @@ async def test_unhandled_exception_returns_request_id():
 
     finally:
         app.router.routes.remove(test_route)
+
+
+@pytest.mark.anyio
+async def test_rate_limit_service_unavailable_returns_problem_details():
+    request = Request(
+        {
+            "type": "http",
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": "/api/v1/auth/login",
+            "raw_path": b"/api/v1/auth/login",
+            "query_string": b"",
+            "headers": [],
+            "server": ("test", 80),
+            "client": ("127.0.0.1", 12345),
+        }
+    )
+
+    exception = RateLimitServiceUnavailableError()
+
+    response = await rate_limit_service_unavailable_handler(
+        request,
+        exception,
+    )
+
+    assert response.status_code == 503
+    assert response.headers["content-type"].startswith("application/problem+json")
+
+    data = json.loads(response.body)
+
+    assert data == {
+        "type": "about:blank",
+        "title": "Service Unavailable",
+        "status": 503,
+        "detail": (
+            "The rate-limiting service is temporarily unavailable. "
+            "Please try again later."
+        ),
+        "instance": "/api/v1/auth/login",
+        "code": "RATE_LIMIT_SERVICE_UNAVAILABLE",
+    }
+
+
+def test_rate_limit_service_unavailable_handler_is_registered():
+    assert (
+        app.exception_handlers[RateLimitServiceUnavailableError]
+        is rate_limit_service_unavailable_handler
+    )

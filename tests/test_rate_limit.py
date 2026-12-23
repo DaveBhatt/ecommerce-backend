@@ -3,8 +3,12 @@ import hashlib
 from uuid import uuid4
 
 import pytest
+from redis.exceptions import ConnectionError as RedisConnectionError
+from starlette.requests import Request
 
 from app.core.config import settings
+from app.dependencies.rate_limit import rate_limit
+from app.exceptions.rate_limit import RateLimitServiceUnavailableError
 from app.main import app
 from app.services.rate_limit_service import check_rate_limit
 
@@ -464,3 +468,40 @@ async def test_register_endpoint_enforces_rate_limit(
     assert error_data["status"] == 429
     assert error_data["code"] == "RATE_LIMIT_EXCEEDED"
     assert error_data["instance"] == "/api/v1/auth/register"
+
+
+@pytest.mark.anyio
+async def test_rate_limit_fails_closed_when_redis_is_unavailable(
+    monkeypatch,
+):
+    async def simulate_redis_failure(*args, **kwargs):
+        raise RedisConnectionError("Simulated Redis connection failure")
+
+    monkeypatch.setattr(
+        "app.dependencies.rate_limit.check_rate_limit",
+        simulate_redis_failure,
+    )
+
+    dependency = rate_limit(
+        scope="test-login",
+        limit=5,
+        window_seconds=60,
+    )
+
+    request = Request(
+        {
+            "type": "http",
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": "/test",
+            "raw_path": b"/test",
+            "query_string": b"",
+            "headers": [],
+            "server": ("test", 80),
+            "client": ("127.0.0.1", 12345),
+        }
+    )
+
+    with pytest.raises(RateLimitServiceUnavailableError):
+        await dependency(request, redis=None)

@@ -18,7 +18,10 @@ from app.exceptions.product import (
     ProductInactiveError,
     ProductNotFoundError,
 )
-from app.exceptions.rate_limit import RateLimitExceededError
+from app.exceptions.rate_limit import (
+    RateLimitExceededError,
+    RateLimitServiceUnavailableError,
+)
 
 
 def create_problem_response(
@@ -246,3 +249,29 @@ async def rate_limit_exceeded_handler(
     response.headers["Retry-After"] = str(exc.retry_after)
 
     return response
+
+
+async def rate_limit_service_unavailable_handler(
+    request: Request,
+    exc: RateLimitServiceUnavailableError,
+) -> JSONResponse:
+
+    request_id = getattr(request.state, "request_id", None)
+
+    cause = exc.__cause__
+
+    logger.error(
+        "Rate-limiting service unavailable",
+        request_id=request_id,
+        error_type=type(cause).__name__ if cause else type(exc).__name__,
+    )
+
+    return create_problem_response(
+        request=request,
+        status_code=503,
+        code="RATE_LIMIT_SERVICE_UNAVAILABLE",
+        detail=(
+            "The rate-limiting service is temporarily unavailable. "
+            "Please try again later."
+        ),
+    )

@@ -1,8 +1,12 @@
 from fastapi import Depends, Request
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
 
 from app.dependencies.redis import get_redis
-from app.exceptions.rate_limit import RateLimitExceededError
+from app.exceptions.rate_limit import (
+    RateLimitExceededError,
+    RateLimitServiceUnavailableError,
+)
 from app.services.rate_limit_service import check_rate_limit
 
 
@@ -32,13 +36,16 @@ def rate_limit(
 
         identifier = request.client.host
 
-        allowed, _, _, retry_after = await check_rate_limit(
-            redis,
-            identifier=identifier,
-            scope=scope,
-            limit=limit,
-            window_seconds=window_seconds,
-        )
+        try:
+            allowed, _, _, retry_after = await check_rate_limit(
+                redis,
+                identifier=identifier,
+                scope=scope,
+                limit=limit,
+                window_seconds=window_seconds,
+            )
+        except RedisError as exc:
+            raise RateLimitServiceUnavailableError() from exc
 
         if not allowed:
             raise RateLimitExceededError(
