@@ -732,7 +732,9 @@ Generate a new migration:
 alembic revision --autogenerate -m "describe_schema_change"
 ```
 
-## Continuous Integration
+## Continuous Integration and Deployment
+
+### Continuous Integration (GitHub Actions)
 
 The repository includes a GitHub Actions workflow at:
 
@@ -740,7 +742,7 @@ The repository includes a GitHub Actions workflow at:
 .github/workflows/ci.yml
 ```
 
-The workflow is configured to run on pushes and pull requests targeting `main`, as well as manual execution.
+The workflow runs on pushes and pull requests targeting `main`, as well as manual execution.
 
 It performs:
 
@@ -752,7 +754,29 @@ It performs:
 6. Automated test execution with coverage reporting.
 7. Coverage artifact upload.
 
-The workflow is configured in the repository; its remote execution status can be verified after the repository changes are pushed to GitHub.
+### Continuous Deployment (Render)
+
+The application is deployed to Render using a Docker-based deployment configuration.
+
+Render is configured to deploy automatically **only after GitHub Actions CI checks pass**.
+
+The deployment process includes:
+
+1. A code change is pushed to the `main` branch.
+2. GitHub Actions executes the CI workflow.
+3. Render waits for the required CI checks to pass.
+4. Render builds the production Docker image and deploys the application.
+5. Render uses `/health/ready` as its deployment health-check endpoint.
+
+The readiness endpoint verifies connectivity to both PostgreSQL and Redis before the application is considered ready to receive traffic.
+
+### Production Infrastructure
+
+- **Application hosting:** Render
+- **Database:** Neon Serverless PostgreSQL
+- **Redis:** Upstash Redis
+- **Containerization:** Docker
+- **Database migrations:** Alembic
 
 ## Docker
 
@@ -794,11 +818,38 @@ The script validates the target database and requires explicit confirmation befo
 
 Potential future enhancements include:
 
-- Automated deployment through a CI/CD pipeline.
-- Cloud deployment with managed PostgreSQL and Redis.
-- Background task processing.
-- Additional observability and operational monitoring.
-- Further API integration and load testing.
+### Performance and Scalability
+
+- Redis-based caching for frequently accessed product and category data.
+- Cache invalidation strategies to maintain data consistency.
+- Database query optimization, indexing, and connection pool tuning.
+- Cursor-based pagination and query optimization for large datasets.
+- Background task processing for asynchronous operations.
+
+### E-commerce Integrations
+
+- Payment gateway integration (Razorpay, Stripe) with secure payment processing.
+- Payment confirmation through verified webhooks.
+- Refund processing and payment reconciliation.
+- Shipping and logistics provider integration for shipment tracking.
+- Email and SMS notifications for order confirmations, payment updates, and delivery status.
+- Product image storage using cloud object storage.
+
+### Reliability and Security
+
+- Idempotency keys for payment and order operations.
+- Advanced abuse detection and rate-limit monitoring.
+- Audit logging for sensitive administrative and financial operations.
+- Improved access-token revocation and session management.
+- Resilience mechanisms such as retries, timeouts, and circuit breakers for external services.
+
+### Observability and Quality
+
+- Structured application metrics and monitoring dashboards.
+- Distributed tracing and centralized log aggregation.
+- Load testing and performance benchmarking.
+- Expanded integration and end-to-end testing.
+- Automated dependency and container security scanning.
 
 ## Author
 
