@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from httpx import AsyncClient
+from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy.exc import OperationalError
 
 import app.main as main_module
@@ -101,7 +102,7 @@ async def test_health_live_returns_alive(client: AsyncClient):
 
 
 @pytest.mark.anyio
-async def test_health_ready_returns_ready_when_database_is_connected(
+async def test_health_ready_returns_ready_when_dependencies_are_connected(
     client: AsyncClient,
     monkeypatch,
 ):
@@ -111,12 +112,19 @@ async def test_health_ready_returns_ready_when_database_is_connected(
         AsyncMock(return_value=True),
     )
 
+    monkeypatch.setattr(
+        main_module,
+        "check_redis_connection",
+        AsyncMock(return_value=True),
+    )
+
     response = await client.get("/health/ready")
 
     assert response.status_code == 200
     assert response.json() == {
         "status": "ready",
         "database": "connected",
+        "redis": "connected",
     }
 
 
@@ -131,10 +139,56 @@ async def test_health_ready_returns_not_ready_when_database_is_disconnected(
         AsyncMock(return_value=False),
     )
 
+    monkeypatch.setattr(
+        main_module,
+        "check_redis_connection",
+        AsyncMock(return_value=True),
+    )
+
     response = await client.get("/health/ready")
 
     assert response.status_code == 503
     assert response.json() == {
         "status": "not_ready",
         "database": "disconnected",
+        "redis": "connected",
     }
+
+
+@pytest.mark.anyio
+async def test_health_ready_returns_not_ready_when_redis_is_disconnected(
+    client: AsyncClient,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        main_module,
+        "check_database_connection",
+        AsyncMock(return_value=True),
+    )
+
+    monkeypatch.setattr(
+        main_module,
+        "check_redis_connection",
+        AsyncMock(return_value=False),
+    )
+
+    response = await client.get("/health/ready")
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "status": "not_ready",
+        "database": "connected",
+        "redis": "disconnected",
+    }
+
+
+@pytest.mark.anyio
+async def test_check_redis_connection_returns_false_when_redis_fails():
+    redis_client = SimpleNamespace(
+        ping=AsyncMock(side_effect=RedisConnectionError("Redis connection failed."))
+    )
+
+    result = await main_module.check_redis_connection(redis_client)
+
+    assert result is False
+    redis_client.ping.assert_awaited_once()

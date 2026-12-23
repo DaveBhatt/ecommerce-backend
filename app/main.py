@@ -1,11 +1,13 @@
 # mypy: ignore-errors
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -257,6 +259,18 @@ async def check_database_connection() -> bool:
         return False
 
 
+async def check_redis_connection(redis_client: Redis) -> bool:
+    """
+    Check whether the application can connect to Redis.
+    """
+    try:
+        await redis_client.ping()
+        return True
+
+    except RedisError:
+        return False
+
+
 @app.get(
     "/health/live",
     tags=["General"],
@@ -277,22 +291,27 @@ async def health_live():
     tags=["General"],
     summary="Check application readiness",
     description=(
-        "Checks whether the application can access PostgreSQL. "
-        "Returns HTTP 503 if the database connection check fails."
+        "Checks whether the application can access PostgreSQL and Redis. "
+        "Returns HTTP 503 if either dependency is unavailable."
     ),
 )
-async def health_ready():
-    if await check_database_connection():
+async def health_ready(request: Request):
+    database_connected = await check_database_connection()
+    redis_connected = await check_redis_connection(request.app.state.redis)
+
+    if database_connected and redis_connected:
         return {
             "status": "ready",
             "database": "connected",
+            "redis": "connected",
         }
 
     return JSONResponse(
         status_code=503,
         content={
             "status": "not_ready",
-            "database": "disconnected",
+            "database": ("connected" if database_connected else "disconnected"),
+            "redis": "connected" if redis_connected else "disconnected",
         },
     )
 
