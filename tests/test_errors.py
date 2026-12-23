@@ -281,5 +281,12 @@ async def test_unhandled_exception_returns_request_id():
         assert data["code"] == "INTERNAL_SERVER_ERROR"
         assert data["detail"] == "An unexpected error occurred."
 
+        # Ensure internal exception details are never exposed.
+        response_text = response.text
+
+        assert "Simulated internal server error" not in response_text
+        assert "RuntimeError" not in response_text
+        assert "Traceback" not in response_text
+
     finally:
         app.router.routes.remove(test_route)

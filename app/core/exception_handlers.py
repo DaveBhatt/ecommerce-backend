@@ -87,7 +87,7 @@ async def validation_exception_handler(
     request: Request,
     exc: RequestValidationError,
 ) -> JSONResponse:
-    # Do not expose submitted input input values or internal validation context.
+    # Do not expose submitted input values or internal validation context.
     safe_errors = [
         {
             "location": error["loc"],
